@@ -65,7 +65,7 @@ function ewItem(it, i) {
   if (e && !X['ewredo' + k]) {
     const graded = !!e.gradedAt;
     const box = graded
-      ? `<div class="card" style="margin-top:12px;border-color:var(--ok,#2e7d5b)"><div class="row"><span class="chip good">Thầy đã chấm</span>${e.score ? `<b style="font-size:1.6em">${esc(e.score)}</b>` : ''}<span class="sp"></span><span class="muted small">${fmtT(e.gradedAt)}</span></div>${e.comment ? `<h4>Nhận xét của thầy</h4><p>${esc(e.comment).replace(/\n/g, '<br>')}</p>` : ''}${ewCorrList(e)}${e.fixed ? `<details style="margin-top:8px"><summary><b>Xem cả bài đã sửa</b></summary><div class="fbtext" style="margin-top:6px">${esc(e.fixed).replace(/\n/g, '<br>')}</div></details>` : ''}</div>`
+      ? `<div class="card" style="margin-top:12px;border-color:var(--ok,#2e7d5b)"><div class="row"><span class="chip good">Thầy đã chấm</span>${e.score ? `<b style="font-size:1.6em">${esc(e.score)}</b>` : ''}<span class="sp"></span><span class="muted small">${fmtT(e.gradedAt)}</span></div>${ewCritView(e)}${e.comment ? `<h4>Nhận xét chung của thầy</h4><p>${esc(e.comment).replace(/\n/g, '<br>')}</p>` : ''}${ewCorrList(e)}${e.fixed ? `<details style="margin-top:8px"><summary><b>Xem cả bài đã sửa</b></summary><div class="fbtext" style="margin-top:6px">${esc(e.fixed).replace(/\n/g, '<br>')}</div></details>` : ''}</div>`
       : `<div class="card" style="margin-top:12px"><span class="chip warn">Đã nộp</span> <span class="muted small">${fmtT(e.t)} · ${e.wc} từ. Đang chờ thầy chấm.</span></div>`;
     return head + `<h4 style="margin-top:12px">Bài bạn đã nộp${e.title ? ': ' + esc(e.title) : ''}</h4>${e.img ? ewImgTag(S.user.username, k) : ''}${ewMarked(e)}` + box +
       `<div class="row" style="margin-top:10px"><button class="btn ghost sm" data-ew="redo" data-ix="${i}">${graded ? 'Viết lại và nộp bản mới' : 'Sửa và nộp lại'}</button></div>`;
@@ -122,6 +122,26 @@ function ewTeacher() {
   <div class="row" style="margin-block:12px"><div class="seg">${[['todo', 'Chưa chấm (' + todo + ')'], ['done', 'Đã chấm'], ['all', 'Tất cả']].map(([v, n]) => `<button class="${f === v ? 'on' : ''}" data-ew="f" data-v="${v}">${n}</button>`).join('')}</div><span class="sp"></span><button class="btn ghost sm" data-ew="reload">↻ Tải lại</button></div>
   ${!S.ewLoaded ? '<div class="sk"></div>' : it.length ? it.map(ewCard).join('') : '<div class="card"><p class="muted">Chưa có bài nào.</p></div>'}</div>`;
 }
+const EWCRIT = [['TR', 'Task Response / Achievement'], ['CC', 'Coherence and Cohesion'], ['LR', 'Lexical Resource'], ['GRA', 'Grammatical Range and Accuracy']];
+function ewCrit(x) {
+  const g = x.gradedAt && x.gradedAt >= x.t;
+  const src = (g && x.crit && x.crit.length ? x.crit : (!g && x.draft && x.draft.status === 'done' && x.draft.crit && x.draft.crit.length ? x.draft.crit : (x.crit || []))) || [];
+  const by = {}; src.forEach(c => { by[c.k === 'TA' ? 'TR' : c.k] = c; });
+  return EWCRIT.map(([k, n]) => { const c = by[k] || {}; return { k, name: (k === 'TR' && x.img) ? 'Task Achievement' : (c.name || n), band: c.band || '', text: c.text || '' }; });
+}
+function ewCritForm(x) {
+  return `<h4>Điểm và nhận xét từng tiêu chí</h4>` + ewCrit(x).map(c => `<div class="critrow" data-ewcrit data-k="${esc(c.k)}" data-nm="${esc(c.name)}"><div class="row"><b class="small" style="text-transform:uppercase;letter-spacing:.04em">${esc(c.name)}</b><span class="sp"></span><input class="sel-in bandin" data-ewb value="${esc(c.band)}" maxlength="4" placeholder="6.0" aria-label="Điểm ${esc(c.name)}"></div><textarea class="txt" rows="4" data-ewt>${esc(c.text)}</textarea></div>`).join('');
+}
+function ewCritView(e) {
+  const cs = (e.crit || []).filter(c => c.band || c.text); if (!cs.length) return '';
+  return `<h4>Điểm từng tiêu chí</h4>` + cs.map(c => `<div class="critrow"><div class="row"><b class="small" style="text-transform:uppercase;letter-spacing:.04em">${esc(c.name)}</b><span class="sp"></span>${c.band ? `<span class="chip good">${esc(c.band)}</span>` : ''}</div>${c.text ? `<p style="margin:4px 0 8px">${esc(c.text).replace(/\n/g, '<br>')}</p>` : ''}</div>`).join('');
+}
+document.addEventListener('input', e => {
+  const t = e.target; if (!t || !t.matches || !t.matches('[data-ewb]')) return;
+  const root = t.closest('[data-ewed]'); if (!root) return;
+  const v = [...root.querySelectorAll('[data-ewb]')].map(i => parseFloat(String(i.value).replace(',', '.'))).filter(n => !isNaN(n));
+  const sc = root.querySelector('[data-ews]'); if (sc && v.length) sc.value = String(Math.round(v.reduce((a, b) => a + b, 0) / v.length * 2 + 1e-9) / 2);
+});
 function ewCorrs(x) { const g = x.gradedAt && x.gradedAt >= x.t; return (g ? x.corr : (x.draft && x.draft.status === 'done' ? x.draft.corr : null)) || x.corr || []; }
 function ewCard(x) {
   const id = ewId(x), open = S.ewOpen === id, ex = x.key.split(':')[0], graded = x.gradedAt && x.gradedAt >= x.t;
@@ -129,8 +149,9 @@ function ewCard(x) {
   ${open ? `<div class="aied" data-ewed="${esc(id)}" style="margin-top:12px"><div class="grid g2" style="align-items:start">
    <div><h4>Tiêu đề: ${esc(x.title || '')}</h4>${x.img ? ewImgTag(x.user, x.key) : ''}<h4>Bài làm của học viên</h4><div class="fbtext">${(() => { const cs = ewCorrs(x); return cs.length && typeof markedText === 'function' ? markedText(x.text || '', cs).html : esc(x.text).replace(/\n/g, '<br>'); })()}</div></div>
    <div>${(() => { const d = x.draft, g = x.gradedAt && x.gradedAt >= x.t; if (g || !d) return ''; return d.status === 'pending' ? '<div class="banner">⏳ AI đang soạn bản nháp… bấm “Tải lại” sau ít phút.</div>' : d.status === 'done' ? '<div class="banner">🤖 Bản nháp do AI soạn. Học viên chưa thấy gì. Bạn sửa rồi bấm “Lưu và gửi cho học viên”.</div>' : '<div class="banner err">AI chưa soạn được nháp: ' + esc(d.err || '') + '</div>'; })()}
-   <h4>Điểm (ví dụ 6.5)</h4><input class="sel-in bandin" data-ews value="${esc(x.score || ((x.draft && x.draft.status === 'done' && !(x.gradedAt && x.gradedAt >= x.t)) ? x.draft.score : '') || '')}" maxlength="12" placeholder="6.5">
-   <h4>Nhận xét</h4><textarea class="txt" rows="10" data-ewc>${esc(x.comment || ((x.draft && x.draft.status === 'done' && !(x.gradedAt && x.gradedAt >= x.t)) ? x.draft.comment : '') || '')}</textarea>
+   <h4>Điểm tổng (tự tính từ 4 tiêu chí, có thể sửa)</h4><input class="sel-in bandin" data-ews value="${esc(x.score || ((x.draft && x.draft.status === 'done' && !(x.gradedAt && x.gradedAt >= x.t)) ? x.draft.score : '') || '')}" maxlength="12" placeholder="6.5">
+   ${ewCritForm(x)}
+   <h4>Nhận xét chung và lời khuyên</h4><textarea class="txt" rows="5" data-ewc>${esc(x.comment || ((x.draft && x.draft.status === 'done' && !(x.gradedAt && x.gradedAt >= x.t)) ? x.draft.comment : '') || '')}</textarea>
    <h4>Các lỗi đã chữa (học viên thấy tô màu từng chỗ)</h4>${(() => { const cs = ewCorrs(x); return cs.length ? cs.map((c, n) => `<div class="corr" data-ewcr data-q="${esc(c.quote)}" data-ty="${esc(c.type || 'grammar')}"><del>${esc(c.quote)}</del><input class="sel-in" data-ewfx value="${esc(c.fix)}" aria-label="Sửa thành"><input class="sel-in" data-ewno value="${esc(c.note || '')}" aria-label="Giải thích"><label class="small"><input type="checkbox" data-ewdel> Xóa</label></div>`).join('') : '<p class="muted small">Chưa có.</p>'; })()}
    <h4>Bài đã sửa / bài mẫu (không bắt buộc)</h4><textarea class="txt" rows="9" data-ewx>${esc(x.fixed || ((x.draft && x.draft.status === 'done' && !(x.gradedAt && x.gradedAt >= x.t)) ? x.draft.fixed : '') || x.text || '')}</textarea>
    <div class="row" style="margin-top:14px"><button class="btn" data-ew="save" data-id="${esc(id)}">Lưu và gửi cho học viên</button></div></div></div></div>` : ''}</div>`;
@@ -142,7 +163,7 @@ async function ewSave(id, btn) {
   const fixed = root.querySelector('[data-ewx]').value;
   const corr = []; root.querySelectorAll('[data-ewcr]').forEach(r => { if (r.querySelector('[data-ewdel]').checked) return; corr.push({ quote: r.dataset.q, type: r.dataset.ty, fix: r.querySelector('[data-ewfx]').value, note: r.querySelector('[data-ewno]').value }); });
   try {
-    const r = await API.call('PUT', 'ew/grade/' + encodeURIComponent(who) + '/' + ex + '/' + ix, { score: root.querySelector('[data-ews]').value, comment: root.querySelector('[data-ewc]').value, fixed: fixed.trim() === String(x.text).trim() ? '' : fixed, corr });
+    const r = await API.call('PUT', 'ew/grade/' + encodeURIComponent(who) + '/' + ex + '/' + ix, { score: root.querySelector('[data-ews]').value, comment: root.querySelector('[data-ewc]').value, crit: [...root.querySelectorAll('[data-ewcrit]')].map(r => ({ k: r.dataset.k, name: r.dataset.nm, band: r.querySelector('[data-ewb]').value.trim(), text: r.querySelector('[data-ewt]').value.trim() })), fixed: fixed.trim() === String(x.text).trim() ? '' : fixed, corr });
     Object.assign(x, r.entry); toast('Đã lưu. Học viên sẽ thấy nhận xét của bạn.'); render();
   } catch (e) { toast(e.message); btn.disabled = false; }
 }
@@ -176,7 +197,7 @@ function ewHome() {
 function ewMineCard(x) {
   const e = x.e, graded = e.gradedAt && e.gradedAt >= e.t, open = S.ewmOpen === x.k;
   return `<div class="card vcard"><div class="row"><div><b>${esc(e.title || '(không có tiêu đề)')}</b><div class="muted small">${fmtT(e.t)} · ${e.wc || 0} từ</div></div><span class="sp"></span>${graded ? `<span class="chip good">Đã chấm${e.score ? ' · ' + esc(e.score) : ''}</span>` : '<span class="chip warn">Chờ thầy chấm</span>'}<button class="btn sm" data-ew="mopen" data-id="${esc(x.k)}">${open ? 'Đóng' : 'Xem'}</button></div>
-  ${open ? `<div style="margin-top:10px">${e.img ? ewImgTag(S.user.username, x.k) : ''}${ewMarked(e)}${graded ? `<div class="card" style="margin-top:10px"><div class="row"><span class="chip good">Thầy đã chấm</span>${e.score ? `<b style="font-size:1.6em">${esc(e.score)}</b>` : ''}<span class="sp"></span><span class="muted small">${fmtT(e.gradedAt)}</span></div>${e.comment ? `<h4>Nhận xét của thầy</h4><p>${esc(e.comment).replace(/\n/g, '<br>')}</p>` : ''}${ewCorrList(e)}${e.fixed ? `<details><summary><b>Xem cả bài đã sửa</b></summary><div class="fbtext" style="margin-top:6px">${esc(e.fixed).replace(/\n/g, '<br>')}</div></details>` : ''}</div>` : ''}</div>` : ''}</div>`;
+  ${open ? `<div style="margin-top:10px">${e.img ? ewImgTag(S.user.username, x.k) : ''}${ewMarked(e)}${graded ? `<div class="card" style="margin-top:10px"><div class="row"><span class="chip good">Thầy đã chấm</span>${e.score ? `<b style="font-size:1.6em">${esc(e.score)}</b>` : ''}<span class="sp"></span><span class="muted small">${fmtT(e.gradedAt)}</span></div>${ewCritView(e)}${e.comment ? `<h4>Nhận xét chung của thầy</h4><p>${esc(e.comment).replace(/\n/g, '<br>')}</p>` : ''}${ewCorrList(e)}${e.fixed ? `<details><summary><b>Xem cả bài đã sửa</b></summary><div class="fbtext" style="margin-top:6px">${esc(e.fixed).replace(/\n/g, '<br>')}</div></details>` : ''}</div>` : ''}</div>` : ''}</div>`;
 }
 async function ewMSubmit() {
   const t = (document.querySelector('[data-ewmt]') || {}).value || '', x = (document.querySelector('[data-ewmx]') || {}).value || '';

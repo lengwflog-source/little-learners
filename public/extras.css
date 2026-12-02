@@ -39,3 +39,23 @@
 .rk{position:relative}
 
 @media(max-width:640px){.bellp{position:fixed;left:12px;right:12px;top:64px;width:auto;max-height:calc(100vh - 88px)}}
+.aidr{background:#fff8e1;border:1.5px dashed #e0b84a;border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.aidr p{margin:6px 0}
+/* v75 – báo cáo phụ huynh chia sổ */
+.phtabs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0 18px}
+.phtab{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;border:2px solid var(--line,#dfe6d4);border-radius:16px;background:#fff;cursor:pointer;font:inherit;font-weight:800;color:inherit}
+.phtab .ic{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;font-size:1.6rem;background:var(--mint,#dff0e3)}
+.phtab.on{border-color:var(--primary,#2e7d5b);background:var(--mint,#eef7ee)}
+.phtab small{font-weight:600;color:var(--muted,#6b7a6b);text-align:center}
+.pgrid{border-collapse:collapse;width:100%;min-width:520px;font-size:.95rem}
+.pgrid th,.pgrid td{border:1px solid var(--line,#dfe6d4);padding:8px 10px;text-align:center}
+.pgrid thead th{background:var(--mint,#e6f2e6);font-weight:800}
+.pgrid td:first-child,.pgrid th:first-child{text-align:left;white-space:nowrap;font-weight:700}
+.pgrid .avgc{background:#fff8e1;font-weight:800}
+.pgrid tfoot td{background:var(--mint,#e6f2e6);font-weight:800}
+.pgrid .lo{color:#b3261e;font-weight:700}
+.attstat{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:10px 0}
+.attstat .card{padding:12px;text-align:center}
+.attstat b{display:block;font-size:1.6rem}
+@media print{.phtabs{display:none}.phsec{display:block!important}}
+.critrow{border-top:1px solid var(--line,#dfe6d4);padding:10px 0}.critrow .txt{margin-top:6px}

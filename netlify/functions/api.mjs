@@ -130,6 +130,7 @@ async function getCfg() {
   const c = (await DB.config().get("main", { type: "json" })) || {};
   return { ...DEFAULT_CFG, ...c };
 }
+const stripDraft = (v) => { const { draft, tr, tgt, ...rest } = v || {}; return rest; };
 const taOk = (user, cls) => user.role === "teacher" || (user.role === "ta" && !!cls && (user.classes || []).includes(cls));
 function cfgFor(cfg, user) {
   const td = today();
@@ -174,7 +175,8 @@ function applyCfgOp(cfg, user, b) {
     cfg.taught = {};
   } else if (op === "delover") {
     const td = today();
-    cfg.assignments = cfg.assignments.filter((a) => !(a.due && String(a.due) < td && (teacher || taOk(user, a.cls))));
+    /* không xóa hẳn: giữ lại để còn tính "chưa làm bài" vào thái độ học tập; chỉ đánh dấu đã ẩn */
+    cfg.assignments = cfg.assignments.map((a) => (a.due && String(a.due) < td && (teacher || taOk(user, a.cls)) ? { ...a, arch: 1 } : a));
   } else if (!teacher) throw new Error("Bạn không có quyền thực hiện thao tác này.");
   else if (op === "classes") cfg.classes = cleanClasses(b.classes);
   else if (op === "ann") cfg.announcement = str(b.text, 500);
@@ -275,6 +277,45 @@ function cleanVocab(arr) {
   return out;
 }
 
+/* ---------- Sổ nhận xét: AI nhận xét đầu tháng (ngày 1-7) và cuối tháng (từ ngày 24) ---------- */
+const periodOf = () => { const d = today(), day = Number(d.slice(8, 10)); return day <= 7 ? d.slice(0, 7) + "-A" : day >= 24 ? d.slice(0, 7) + "-E" : ""; };
+const periodName = (k) => (k.endsWith("-A") ? "Đầu tháng " : "Cuối tháng ") + Number(k.slice(5, 7)) + "/" + k.slice(0, 4);
+async function monthlyComments(uname, su, ctx) {
+  const PS = store("pcomm");
+  const doc = (await PS.get(uname, { type: "json" })) || {};
+  const key = periodOf();
+  if (key && !doc[key]) {
+    const since = new Date(Date.now() - 45 * 86400000).getTime();
+    const rows = [];
+    for (const r of ctx.reports) if (r.at >= since) for (const x of r.rows || []) if (x.n > 0) rows.push({ part: (r.part || r.label || "").slice(0, 60), unit: (r.unit || "").slice(0, 60), title: x.title, pct: Math.round((x.c / x.n) * 100) });
+    const stats = { name: su.name, attendance: { ...ctx.att, rate: ctx.attRate }, missedAssignments: ctx.missed.slice(0, 8).map((m) => m.title + " (chưa làm " + m.left + "/" + m.total + " phần)"), scores: rows.slice(0, 40) };
+    let text = "";
+    try { text = await aiMonthlyComment(stats); } catch (e) { text = ""; }
+    if (!text) {
+      const strong = rows.filter((x) => x.pct >= 80).slice(0, 3).map((x) => x.title), weak = rows.filter((x) => x.pct < 60).slice(0, 3).map((x) => x.title);
+      text = `Điểm mạnh: ${strong.length ? strong.join("; ") : "bé học đều và tiếp thu ổn định."}\nCần cải thiện: ${weak.length ? weak.join("; ") : "chưa có phần nào quá yếu."}` + (ctx.missed.length ? `\nThái độ: còn ${ctx.missed.length} bài được giao quá hạn chưa làm, phụ huynh nhắc bé làm bài đúng hạn.` : "\nThái độ: bé làm bài được giao đầy đủ.");
+      doc[key] = { at: Date.now(), name: periodName(key), text, ai: false, temp: true };
+    } else doc[key] = { at: Date.now(), name: periodName(key), text, ai: true };
+    if (!doc[key].temp) { await PS.setJSON(uname, doc); }
+    else { return [doc[key], ...Object.entries(doc).filter(([k, v]) => k !== key && !v.temp).sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([, v]) => v)]; }
+  }
+  return Object.entries(doc).filter(([, v]) => !v.temp).sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([, v]) => v);
+}
+async function aiMonthlyComment(stats) {
+  const key = process.env.ANTHROPIC_API_KEY; if (!key) return "";
+  const models = [...new Set([process.env.AI_QA_MODEL, process.env.AI_MODEL, "claude-haiku-5-5"].filter(Boolean))];
+  const system = "Bạn là giáo viên tiếng Anh viết nhận xét ngắn gọn, chân thành, lịch sự gửi phụ huynh bằng tiếng Việt. Chỉ dùng dữ liệu được cung cấp, không bịa. Viết 3 phần, mỗi phần 1-3 câu, đúng định dạng:\nĐiểm mạnh: ...\nCần cải thiện: ...\nThái độ học tập và lời khuyên: ...\nKhông dùng markdown.";
+  for (const model of models) {
+    try {
+      const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model, max_tokens: 600, system, messages: [{ role: "user", content: "Dữ liệu học tập của học viên (JSON):\n" + JSON.stringify(stats) }] }), signal: AbortSignal.timeout(9000) });
+      if (!r.ok) continue;
+      const j = await r.json(); const t = (j.content || []).map((c) => c.text || "").join("").trim();
+      if (t) return t.slice(0, 1500);
+    } catch {}
+  }
+  return "";
+}
+
 /* ---------- router ---------- */
 export default async (req) => {
   try { return await route(req); } catch (e) { console.error(e); return fail(500, "Lỗi máy chủ, vui lòng thử lại."); }
@@ -337,7 +378,30 @@ async function route(req) {
     }
     attendance.sort((x, y) => (x.date < y.date ? 1 : -1));
     let board = null; try { board = await boardFor(su); } catch {}
-    return J(200, { board, student: { name: su.name, cls: su.cls || "", grade: su.grade || "" }, reports: Object.values(rep).sort((x, y) => y.at - x.at), attendance: attendance.slice(0, 80) });
+    const reports = Object.values(rep).sort((x, y) => y.at - x.at);
+    const att = { P: 0, L: 0, E: 0, A: 0 };
+    for (const a of attendance) if (att[a.status] !== undefined) att[a.status]++;
+    const sessions = att.P + att.L + att.E + att.A;
+    const attRate = sessions ? Math.round(((att.P + att.L * 0.5 + att.E) / sessions) * 100) : null;
+    /* bài được giao đã hết hạn mà chưa làm: tính vào thái độ học tập */
+    const prog = (await DB.progress().get(uname, { type: "json" })) || {};
+    const done = prog.ex || {}, td = today(), missed = [];
+    try {
+      const cfg = await getCfg();
+      for (const a of cfg.assignments || []) {
+        if (!a.due || String(a.due) >= td) continue;
+        if (a.cls && a.cls !== su.cls) continue;
+        if (su.created && a.at && a.at < su.created - 86400000) continue;
+        const ids = Array.isArray(a.ex) ? a.ex : [];
+        if (!ids.length) continue;
+        const left = ids.filter((id) => !done[id] || (done[id].t && done[id].t > Date.parse(a.due + "T23:59:59+07:00"))).length;
+        if (left) missed.push({ title: a.title, due: a.due, left, total: ids.length });
+      }
+    } catch {}
+    missed.sort((x, y) => (x.due < y.due ? 1 : -1));
+    let comments = [];
+    try { comments = await monthlyComments(uname, su, { reports, att, attRate, sessions, missed, attendance }); } catch (e) { console.error("pcomm", e); }
+    return J(200, { board, student: { name: su.name, cls: su.cls || "", grade: su.grade || "" }, reports, attendance: attendance.slice(0, 80), attStats: { ...att, sessions, rate: attRate }, missed: missed.slice(0, 40), comments });
   }
 
   /* authenticated */
@@ -555,13 +619,26 @@ async function route(req) {
     if (!meta[key] && Object.values(meta).filter((v) => !v.expired).length >= MAX_RECS) return fail(429, "Bạn đã gửi quá nhiều bản thu. Hãy đợi các bản cũ tự xóa.");
     const now = Date.now();
     await DB.recfiles().set(fkey(user.username, key), buf, { metadata: { mime } });
-    meta[key] = { t: now, exp: now + REC_MS, mime, size: buf.length, label: str(label, 200), comment: "", commentAt: 0, seen: true };
+    let tr = "", tgt = ""; try { tr = decodeURIComponent(req.headers.get("x-transcript") || ""); tgt = decodeURIComponent(req.headers.get("x-target") || ""); } catch {}
+    tr = str(tr.replace(/\s+/g, " "), 900); tgt = str(tgt.replace(/\s+/g, " "), 400);
+    const words = (tr.match(/[A-Za-z0-9'’-]+/g) || []).length;
+    meta[key] = { t: now, exp: now + REC_MS, mime, size: buf.length, label: str(label, 200), comment: "", commentAt: 0, seen: true, tr, tgt, secs: Math.min(120, Math.max(0, Number(req.headers.get("x-secs")) || 0)) };
+    if (words >= 2 && process.env.ANTHROPIC_API_KEY) meta[key].draft = { status: "pending", at: now };
     await DB.recmeta().setJSON(user.username, meta);
-    return J(200, { key, meta: meta[key] });
+    if (meta[key].draft) {
+      let ok = false;
+      try {
+        const r = await fetch(new URL(req.url).origin + "/.netlify/functions/rec-draft-background", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who: user.username, key, sig: await jobSig(user.username + "|rec|" + key) }) });
+        ok = r.ok || r.status === 202;
+      } catch {}
+      if (!ok) { meta[key].draft = { status: "error", at: Date.now(), err: "Không gọi được máy chủ AI." }; await DB.recmeta().setJSON(user.username, meta); }
+    }
+    return J(200, { key, meta: stripDraft(meta[key]) });
   }
   if (a === "rec" && b === "mine" && m === "GET") {
     if (staff) return J(200, { recs: {} });
-    return J(200, { recs: (await purgeUser(DB.recmeta(), DB.recfiles(), user.username)) || {} });
+    const mm = (await purgeUser(DB.recmeta(), DB.recfiles(), user.username)) || {};
+    return J(200, { recs: Object.fromEntries(Object.entries(mm).map(([k, v]) => [k, stripDraft(v)])) });
   }
   if (a === "rec" && b === "seen" && m === "PUT") {
     if (staff) return J(200, { ok: true });
@@ -824,7 +901,7 @@ async function route(req) {
       cc += c; nn += r.n;
     }
     const rep = (await DB.reports().get(b, { type: "json" })) || {};
-    rep[lessonId] = { lessonId, label, unit: str(body.unit, 80), rows, c: cc, n: nn, pct: nn ? cc / nn : null, note, at: Date.now(), by: user.name };
+    rep[lessonId] = { lessonId, label, unit: str(body.unit, 80), part: str(body.part, 60), rows, c: cc, n: nn, pct: nn ? cc / nn : null, note, at: Date.now(), by: user.name };
     await DB.reports().setJSON(b, rep);
     return J(200, { report: { at: rep[lessonId].at, c: cc, n: nn } });
   }
@@ -919,6 +996,7 @@ async function route(req) {
     const doc = await EW.get(who, { type: "json" }), key = exId + ":" + Number(idx), e = doc && doc[key];
     if (!e) return fail(404, "Không tìm thấy bài.");
     e.score = str(body.score, 12); e.comment = str(body.comment, 4000); e.fixed = str(body.fixed, 6000);
+    e.crit = (Array.isArray(body.crit) ? body.crit : []).slice(0, 4).map((c) => ({ k: str(c && c.k, 6), name: str(c && c.name, 40), band: str(c && c.band, 6), text: str(c && c.text, 1200) })).filter((c) => c.k && (c.band || c.text));
     e.corr = (Array.isArray(body.corr) ? body.corr : []).slice(0, 25).map((c) => ({ quote: str(c && c.quote, 200), type: str(c && c.type, 12) || "grammar", fix: str(c && c.fix, 200), note: str(c && c.note, 300) })).filter((c) => c.quote && typeof e.text === "string" && e.text.includes(c.quote));
     e.gradedAt = Date.now(); e.gradedBy = user.username; e.seen = false;
     await EW.setJSON(who, doc);

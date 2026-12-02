@@ -404,3 +404,14 @@ Thêm to-u9…to-u16 vào public/toeic/lessons.json, audio B9–B16, C9, C10, C1
 ## v66 — Chép chính tả từng câu nhỏ (TOEIC, type dict), rồng đeo tai nghe, bảng xếp hạng theo khối (api leaderboard + parent.board), báo cáo PH gọn, bản thu hết hạn tự ẩn.
 
 ## v68 — Tổng hợp: chính tả TOEIC cả đoạn có chấm khi gõ; Extra Writing thêm hình biểu đồ + AI soạn nháp (netlify/functions/ew-draft-background.mjs), giáo viên sửa rồi mới gửi học viên.
+
+- v70: Extra Writing: AI soạn nháp kèm danh sách lỗi; giáo viên sửa/xóa từng lỗi; học viên thấy chữ được tô màu + danh sách "Các chỗ thầy sửa". v69: nhãn Tuần này (PH).
+
+## v75 – Báo cáo phụ huynh, ghi âm có AI, giới hạn trợ giảng
+- **Trang phụ huynh** chia 3 sổ có biểu tượng: 📒 Sổ đánh giá (điểm chuyên cần, thái độ, điểm danh), 📈 Sổ theo dõi phát triển (bảng điểm: mỗi Unit một hàng, mỗi phần một cột, cột cuối TB Unit, hàng cuối TB chung), 📝 Sổ nhận xét (AI nhận xét đầu tháng ngày 1–7 và cuối tháng từ ngày 24; cần `ANTHROPIC_API_KEY`, nếu AI lỗi thì hiện bản tổng hợp tự động).
+- **Bài giao hết hạn**: học sinh không làm được nữa, không tính điểm, tự ghi "Không làm: <tên bài giao>" vào thái độ học tập. Nút "Xóa bài giao quá hạn" nay chỉ ẩn, vẫn giữ để tính thái độ.
+- **Báo điểm** ở "Chờ báo điểm": bấm là báo ngay cho phụ huynh; nhận xét thêm sau ở bài học của bé ("Cập nhật báo cáo").
+- **Hoạt động gần đây**: % = số bài được giao mà bé đã làm.
+- **Chấm Extra Writing**: điểm và nhận xét tách 4 tiêu chí (TR/TA, CC, LR, GRA), điểm tổng tự tính; học viên thấy từng tiêu chí.
+- **Bài ghi âm** (A1, TOEIC…): máy ghi thêm chữ nhận dạng được; AI soạn bản đề xuất (điểm 3 tiêu chí, lỗi cần sửa, câu mẫu) CHỈ giáo viên thấy ở mục Bản thu âm; thầy nghe, bấm "Dùng bản này", sửa rồi "Lưu nhận xét" mới gửi học viên. Hàm nền: `netlify/functions/rec-draft-background.mjs`.
+- **Trợ giảng** chỉ thấy các khối có học sinh thuộc lớp mình phụ trách. **Chat học viên** chỉ còn trong Baby Dragon (có số tin chờ).

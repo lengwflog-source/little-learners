@@ -135,10 +135,10 @@ function userContent(d, user) {
 export function ewDraftFromFb(fb) {
   const lines = [];
   const names = { TR: "Task Response / Achievement", TA: "Task Achievement", CC: "Coherence & Cohesion", LR: "Lexical Resource", GRA: "Grammar" };
-  for (const k of Object.keys(fb.bands || {})) lines.push(`${names[k] || k}: ${fb.bands[k]} – ${fb.comments[k] || ""}`.trim());
-  if (fb.summary) lines.push("", fb.summary);
+  const crit = Object.keys(fb.bands || {}).map((k) => ({ k, name: names[k] || k, band: String(fb.bands[k]), text: String((fb.comments && fb.comments[k]) || "").slice(0, 900) }));
+  if (fb.summary) lines.push(fb.summary);
   if ((fb.tips || []).length) { lines.push("", "Lời khuyên:"); for (const t of fb.tips) lines.push("• " + t); }
-  return { score: String(fb.overall), comment: lines.join("\n").slice(0, 3900), fixed: String(fb.improved || "").slice(0, 5900), corr: (fb.corrections || []).slice(0, 20).map((c) => ({ quote: String(c.quote).slice(0, 200), type: String(c.type || "grammar").slice(0, 12), fix: String(c.fix || "").slice(0, 200), note: String(c.note || "").slice(0, 300) })) };
+  return { score: String(fb.overall), crit, comment: lines.join("\n").slice(0, 3900), fixed: String(fb.improved || "").slice(0, 5900), corr: (fb.corrections || []).slice(0, 20).map((c) => ({ quote: String(c.quote).slice(0, 200), type: String(c.type || "grammar").slice(0, 12), fix: String(c.fix || "").slice(0, 200), note: String(c.note || "").slice(0, 300) })) };
 }
 
 async function callClaudeOnce(kind, d, key, model, system, user, noTools = false) {
@@ -227,6 +227,46 @@ export async function gradeSpeakPractice(question, text, secs) {
       const fix = (Array.isArray(raw.corrections) ? raw.corrections : []).filter((c) => c && typeof c.quote === "string" && c.quote && text.includes(c.quote)).slice(0, 5)
         .map((c) => ({ quote: c.quote.slice(0, 140), fix: String(c.fix || "").slice(0, 200), note: String(c.note || "").slice(0, 250) }));
       return { bands, overall: round05(v.reduce((a, b) => a + b, 0) / v.length), summary: String(raw.summary || "").slice(0, 900), corrections: fix, model: String(raw.model || "").slice(0, 900) };
+    } catch (e) { lastErr = "PARSE " + String(e.message).slice(0, 60); }
+  }
+  throw new Error(lastErr || "UNKNOWN");
+}
+
+/* ---------- Bản nháp nhận xét cho bài ghi âm (A1, IELTS, TOEIC): chỉ giáo viên thấy, giáo viên sửa rồi mới gửi học viên ---------- */
+export async function recDraftFromText({ label, target, transcript, secs }) {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) throw new Error("NO_KEY");
+  const models = [...new Set([process.env.AI_QA_MODEL, process.env.AI_MODEL, "claude-haiku-5-5", "claude-sonnet-5-5"].filter(Boolean))];
+  const system = `You are a careful, encouraging English speaking teacher for Vietnamese learners (CEFR A1 to B1, IELTS band 3.0-5.5, TOEIC). Reply with ONE JSON object only, no markdown. Write all explanations in Vietnamese; keep quoted English exactly as in the transcript.
+Return: {"rubric":{"pron":"A|B|C|D","vocab":"A|B|C|D","answer":"A|B|C|D"},"summary":"2-3 sentences in Vietnamese: strengths and the main thing to improve","errors":[{"quote":"exact words from the transcript","fix":"corrected English","note":"short Vietnamese explanation (grammar, word choice, missing word, or pronunciation guess)"}],"model":"a better version of the answer in simple English"}
+A=excellent, B=good, C=acceptable, D=needs improvement. "pron" can only be inferred from the speech-recognition transcript (words that were misrecognised often signal unclear pronunciation); say so briefly in summary if unsure. Do not invent errors: list at most 6, each quote must appear in the transcript.`;
+  const wc = (transcript.match(/[A-Za-z0-9'’-]+/g) || []).length;
+  const user = `Exercise prompt / label: "${label || ""}"\nTarget text the student should say (may be empty for free answers): "${target || ""}"\nStudent spoke about ${secs || "?"} seconds (${wc} words, transcribed by automatic speech recognition; do not penalise obvious recognition errors).\nTRANSCRIPT:\n"""\n${transcript}\n"""`;
+  let lastErr = "";
+  for (const model of models) {
+    let r;
+    try {
+      r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({ model, max_tokens: 1200, system, messages: [{ role: "user", content: user }] }),
+        signal: AbortSignal.timeout(25000),
+      });
+    } catch (e) { lastErr = "NET " + String(e.message).slice(0, 80); continue; }
+    if (!r.ok) {
+      let m = ""; try { m = (await r.json()).error.message; } catch {}
+      lastErr = "API " + r.status + (m ? ": " + m : "");
+      if (r.status === 401 || r.status === 403 || r.status === 429) break;
+      continue;
+    }
+    try {
+      const j = await r.json();
+      const raw = parseJson((j.content || []).map((c) => c.text || "").join(""));
+      const rubric = {};
+      for (const k of ["pron", "vocab", "answer"]) { const v = raw.rubric && raw.rubric[k]; if (["A", "B", "C", "D"].includes(v)) rubric[k] = v; }
+      const errors = (Array.isArray(raw.errors) ? raw.errors : []).filter((c) => c && typeof c.quote === "string" && c.quote && transcript.includes(c.quote)).slice(0, 6)
+        .map((c) => ({ quote: c.quote.slice(0, 140), fix: String(c.fix || "").slice(0, 200), note: String(c.note || "").slice(0, 250) }));
+      return { rubric, summary: String(raw.summary || "").slice(0, 700), errors, model: String(raw.model || "").slice(0, 700) };
     } catch (e) { lastErr = "PARSE " + String(e.message).slice(0, 60); }
   }
   throw new Error(lastErr || "UNKNOWN");
