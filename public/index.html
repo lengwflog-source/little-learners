@@ -743,10 +743,13 @@ function playDlg(lines){try{speechSynthesis.cancel();const tok=++DLGTOK;const g=
   next(0)}catch(_){}}
 async function toggleRec(i){const eid=X.E.id,k=eid+':'+i;
   if(RECING){const same=RECING.k===k;RECING.mr.stop();if(same)return}
-  try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const mr=new MediaRecorder(st);const ch=[];let tr='',rc=null,t0=Date.now();
-    try{const SRc=window.SpeechRecognition||window.webkitSpeechRecognition;if(SRc){rc=new SRc();rc.lang='en-US';rc.continuous=true;rc.interimResults=false;rc.onresult=ev=>{for(let a=ev.resultIndex;a<ev.results.length;a++)if(ev.results[a].isFinal)tr+=' '+ev.results[a][0].transcript};rc.onerror=()=>{};rc.start()}}catch(_){rc=null}
+  try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const mr=new MediaRecorder(st);const ch=[];let t0=Date.now();
+    const sr=(typeof srStart==='function')?srStart(null):null;
     mr.ondataavailable=e=>{if(e.data.size)ch.push(e.data)};
-    mr.onstop=()=>{try{rc&&rc.stop()}catch(_){};clearTimeout(RECING&&RECING.tm);st.getTracks().forEach(t=>t.stop());if(REC[k])URL.revokeObjectURL(REC[k]);const bl=new Blob(ch,{type:mr.mimeType||'audio/webm'});REC[k]=URL.createObjectURL(bl);RB[k]=bl;RECING=null;if(X&&X.E.id===eid){X.ans[i]=true;refreshItem(i)}setTimeout(()=>{if(!tr.trim()&&!S.local)toast('Máy chưa nghe được chữ nào nên thầy sẽ tự nghe bản thu của bạn. Muốn có gợi ý tự động, hãy thu bằng Chrome trên máy tính hoặc Android.');uploadRec(eid,i,bl,(X&&X.E.items[i]?(X.E.items[i].prompt||X.E.items[i].w):'')+'',{tr:tr.trim(),tgt:(X&&X.E.items[i]?X.E.items[i].w:'')||'',secs:Math.round((Date.now()-t0)/1000)})},rc?700:0)};
+    mr.onstop=async()=>{clearTimeout(RECING&&RECING.tm);st.getTracks().forEach(t=>t.stop());if(REC[k])URL.revokeObjectURL(REC[k]);const bl=new Blob(ch,{type:mr.mimeType||'audio/webm'});REC[k]=URL.createObjectURL(bl);RB[k]=bl;RECING=null;if(X&&X.E.id===eid){X.ans[i]=true;refreshItem(i)}
+      const tr=sr?await sr.stop():'';
+      if(!tr&&!S.local)toast('Máy chưa nghe được chữ nào nên thầy sẽ tự nghe bản thu của bạn. '+((typeof srWhy==='function'&&sr&&srWhy(sr.err))||'Muốn có gợi ý tự động, hãy thu bằng Chrome trên máy tính hoặc Android.'));
+      uploadRec(eid,i,bl,(X&&X.E.items[i]?(X.E.items[i].prompt||X.E.items[i].w):'')+'',{tr:tr,tgt:(X&&X.E.items[i]?X.E.items[i].w:'')||'',secs:Math.round((Date.now()-t0)/1000)})};
     RECING={k,mr,tm:setTimeout(()=>{try{mr.state!=='inactive'&&mr.stop()}catch(_){}},40000)};mr.start();try{window.SFX&&SFX.start()}catch(_){};refreshItem(i)}
   catch(e){RECING=null;toast('Không mở được micro. Hãy bấm "Cho phép" khi trình duyệt hỏi quyền dùng micro.')}}
 function recStatus(k,i,url,a,done){const m=S.recs[k],st=RS[k];
