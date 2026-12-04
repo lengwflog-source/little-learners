@@ -122,12 +122,27 @@ function ewTeacher() {
   <div class="row" style="margin-block:12px"><div class="seg">${[['todo', 'Chưa chấm (' + todo + ')'], ['done', 'Đã chấm'], ['all', 'Tất cả']].map(([v, n]) => `<button class="${f === v ? 'on' : ''}" data-ew="f" data-v="${v}">${n}</button>`).join('')}</div><span class="sp"></span><button class="btn ghost sm" data-ew="reload">↻ Tải lại</button></div>
   ${!S.ewLoaded ? '<div class="sk"></div>' : it.length ? it.map(ewCard).join('') : '<div class="card"><p class="muted">Chưa có bài nào.</p></div>'}</div>`;
 }
+const EWHEAD = /^\s*(?:[-•*]\s*)?(Task Response(?:\s*\/\s*Achievement)?|Task Achievement|Coherence\s*(?:&|and)\s*Cohesion|Lexical Resource|Grammatical Range(?:\s*(?:&|and)\s*Accuracy)?|Grammar)\s*[:：]\s*(?:(\d(?:[.,]\d)?)\s*[–—-]?\s*)?(.*)$/i;
+function ewHeadKey(n) { n = n.toLowerCase(); return n.startsWith('task') ? 'TR' : n.startsWith('coher') ? 'CC' : n.startsWith('lex') ? 'LR' : 'GRA'; }
+/* Bản nháp/bài chấm cũ dồn cả 4 tiêu chí vào ô nhận xét chung: tách lại cho đúng từng ô */
+function ewSplit(txt) {
+  const by = {}, rest = []; let cur = null;
+  String(txt || '').split('\n').forEach(l => {
+    const m = l.match(EWHEAD);
+    if (m) { cur = ewHeadKey(m[1]); by[cur] = { band: (m[2] || '').replace(',', '.'), text: (m[3] || '').trim() }; }
+    else if (cur && l.trim() && !/^\s*Lời khuyên/i.test(l)) by[cur].text += (by[cur].text ? ' ' : '') + l.trim();
+    else { cur = null; rest.push(l); }
+  });
+  return { by, rest: rest.join('\n').replace(/^\n+/, '').replace(/\n{3,}/g, '\n\n') };
+}
+function ewCmtSrc(x) { const g = x.gradedAt && x.gradedAt >= x.t; return x.comment || ((x.draft && x.draft.status === 'done' && !g) ? x.draft.comment : '') || ''; }
 const EWCRIT = [['TR', 'Task Response / Achievement'], ['CC', 'Coherence and Cohesion'], ['LR', 'Lexical Resource'], ['GRA', 'Grammatical Range and Accuracy']];
 function ewCrit(x) {
   const g = x.gradedAt && x.gradedAt >= x.t;
   const src = (g && x.crit && x.crit.length ? x.crit : (!g && x.draft && x.draft.status === 'done' && x.draft.crit && x.draft.crit.length ? x.draft.crit : (x.crit || []))) || [];
   const by = {}; src.forEach(c => { by[c.k === 'TA' ? 'TR' : c.k] = c; });
-  return EWCRIT.map(([k, n]) => { const c = by[k] || {}; return { k, name: (k === 'TR' && x.img) ? 'Task Achievement' : (c.name || n), band: c.band || '', text: c.text || '' }; });
+  const sp = ewSplit(ewCmtSrc(x)).by;
+  return EWCRIT.map(([k, n]) => { const c = (by[k] && (by[k].band || by[k].text)) ? by[k] : (sp[k] ? Object.assign({}, by[k] || {}, sp[k]) : (by[k] || {})); return { k, name: (k === 'TR' && x.img) ? 'Task Achievement' : (c.name || n), band: c.band || '', text: c.text || '' }; });
 }
 function ewCritForm(x) {
   return `<h4>Điểm và nhận xét từng tiêu chí</h4>` + ewCrit(x).map(c => `<div class="critrow" data-ewcrit data-k="${esc(c.k)}" data-nm="${esc(c.name)}"><div class="row"><b class="small" style="text-transform:uppercase;letter-spacing:.04em">${esc(c.name)}</b><span class="sp"></span><input class="sel-in bandin" data-ewb value="${esc(c.band)}" maxlength="4" placeholder="6.0" aria-label="Điểm ${esc(c.name)}"></div><textarea class="txt" rows="4" data-ewt>${esc(c.text)}</textarea></div>`).join('');
@@ -151,7 +166,7 @@ function ewCard(x) {
    <div>${(() => { const d = x.draft, g = x.gradedAt && x.gradedAt >= x.t; if (g || !d) return ''; return d.status === 'pending' ? '<div class="banner">⏳ AI đang soạn bản nháp… bấm “Tải lại” sau ít phút.</div>' : d.status === 'done' ? '<div class="banner">🤖 Bản nháp do AI soạn. Học viên chưa thấy gì. Bạn sửa rồi bấm “Lưu và gửi cho học viên”.</div>' : '<div class="banner err">AI chưa soạn được nháp: ' + esc(d.err || '') + '</div>'; })()}
    <h4>Điểm tổng (tự tính từ 4 tiêu chí, có thể sửa)</h4><input class="sel-in bandin" data-ews value="${esc(x.score || ((x.draft && x.draft.status === 'done' && !(x.gradedAt && x.gradedAt >= x.t)) ? x.draft.score : '') || '')}" maxlength="12" placeholder="6.5">
    ${ewCritForm(x)}
-   <h4>Nhận xét chung và lời khuyên</h4><textarea class="txt" rows="5" data-ewc>${esc(x.comment || ((x.draft && x.draft.status === 'done' && !(x.gradedAt && x.gradedAt >= x.t)) ? x.draft.comment : '') || '')}</textarea>
+   <h4>Nhận xét chung và lời khuyên</h4><textarea class="txt" rows="5" data-ewc>${esc(ewSplit(ewCmtSrc(x)).rest)}</textarea>
    <h4>Các lỗi đã chữa (học viên thấy tô màu từng chỗ)</h4>${(() => { const cs = ewCorrs(x); return cs.length ? cs.map((c, n) => `<div class="corr" data-ewcr data-q="${esc(c.quote)}" data-ty="${esc(c.type || 'grammar')}"><del>${esc(c.quote)}</del><input class="sel-in" data-ewfx value="${esc(c.fix)}" aria-label="Sửa thành"><input class="sel-in" data-ewno value="${esc(c.note || '')}" aria-label="Giải thích"><label class="small"><input type="checkbox" data-ewdel> Xóa</label></div>`).join('') : '<p class="muted small">Chưa có.</p>'; })()}
    <h4>Bài đã sửa / bài mẫu (không bắt buộc)</h4><textarea class="txt" rows="9" data-ewx>${esc(x.fixed || ((x.draft && x.draft.status === 'done' && !(x.gradedAt && x.gradedAt >= x.t)) ? x.draft.fixed : '') || x.text || '')}</textarea>
    <div class="row" style="margin-top:14px"><button class="btn" data-ew="save" data-id="${esc(id)}">Lưu và gửi cho học viên</button></div></div></div></div>` : ''}</div>`;

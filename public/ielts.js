@@ -380,8 +380,8 @@ window.boardHtml = function (b, per, tabs) {
   const lbl = { week: 'Tuần này', month: 'Tháng này', all: 'Tất cả' };
   const tb = tabs ? `<div class="seg" style="margin:10px 0">${['week', 'month', 'all'].map(k => `<button type="button" class="${per === k ? 'on' : ''}" data-bd="${k}">${lbl[k]}</button>`).join('')}</div>` : '';
   const rows = P.rows.map(x => `<tr class="${x.me ? 'bdme' : ''}"><td style="width:48px;text-align:center;font-weight:800">${medal(x.r)}</td><td>${esc(x.name)}${x.me ? ' <span class="chip good">Bạn</span>' : ''}</td><td style="text-align:right;font-weight:800">${x.pts}</td></tr>`).join('');
-  const mine = P.me && !P.rows.some(x => x.me) ? `<p class="small" style="margin-top:8px">Vị trí của bạn: <b>hạng ${P.me.r}</b> · ${P.me.pts} điểm</p>` : P.me ? `<p class="small muted" style="margin-top:8px">Hạng ${P.me.r}/${b.total} học sinh trong khối.</p>` : '';
-  return `${tb}<div class="tw"><table class="t" style="min-width:0"><thead><tr><th>Hạng</th><th>Học sinh</th><th style="text-align:right">Điểm</th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="muted">Chưa có ai có điểm.</td></tr>'}</tbody></table></div>${mine}<p class="small muted" style="margin-top:6px">Điểm = số câu đúng ở lần làm đầu tiên.</p>`;
+  const mine = P.me && !P.rows.some(x => x.me) ? `<p class="small" style="margin-top:8px">Vị trí của bạn: <b>hạng ${P.me.r}</b> · ${P.me.pts}${b.avg ? ' điểm TB' : ' điểm'}</p>` : P.me ? `<p class="small muted" style="margin-top:8px">Hạng ${P.me.r}/${b.total} học sinh trong khối.</p>` : '';
+  return `${tb}<div class="tw"><table class="t" style="min-width:0"><thead><tr><th>Hạng</th><th>Học sinh</th><th style="text-align:right">${b.avg ? 'Điểm TB' : 'Điểm'}</th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="muted">Chưa có ai có điểm.</td></tr>'}</tbody></table></div>${mine}<p class="small muted" style="margin-top:6px">${b.avg ? 'Điểm TB thang 10, tính theo lần làm đầu tiên của các bài đã làm.' : 'Điểm = số câu đúng ở lần làm đầu tiên.'}</p>`;
 };
 window.boardView = function () {
   boardLoad();

@@ -26,16 +26,30 @@ async function boardData() {
   const wk = startDay - dow * 86400e3, mo = Date.UTC(ict.getUTCFullYear(), ict.getUTCMonth(), 1) - 7 * 3600e3;
   const rows = users.map((u) => {
     const ex = (prog[u.username] && prog[u.username].ex) || {};
-    let w = 0, m = 0, a = 0, d = 0;
-    for (const r of Object.values(ex)) { if (!r || typeof r !== "object") continue; const c = r.c | 0, t = Number(r.t) || 0; a += c; d++; if (t >= wk) w += c; if (t >= mo) m += c; }
-    return { u: u.username, name: shortName(u.name), grade: String(u.grade || ""), cls: u.cls || "", w, m, a, d };
+    let w = 0, m = 0, a = 0, d = 0, sw = 0, sm = 0, sa = 0, nw = 0, nm = 0, na = 0;
+    for (const r of Object.values(ex)) {
+      if (!r || typeof r !== "object") continue; const c = r.c | 0, t = Number(r.t) || 0; a += c; d++; if (t >= wk) w += c; if (t >= mo) m += c;
+      const n = r.n | 0; if (n > 0) { const sc = Math.min(1, c / n) * 10; sa += sc; na++; if (t >= wk) { sw += sc; nw++; } if (t >= mo) { sm += sc; nm++; } }
+    }
+    return { u: u.username, name: shortName(u.name), grade: String(u.grade || ""), cls: u.cls || "", w, m, a, d, sw, sm, sa, nw, nm, na };
   });
   BOARD_C = { at: Date.now(), v: rows };
   return rows;
 }
-async function boardFor(su) {
+async function boardFor(su, avg = false) {
   const all = (await boardData()).filter((r) => r.grade === String(su.grade || ""));
-  const out = { grade: String(su.grade || ""), total: all.length, periods: {} };
+  const out = { grade: String(su.grade || ""), total: all.length, periods: {}, ...(avg ? { avg: true } : {}) };
+  if (avg) {
+    for (const [k, s, n] of [["week", "sw", "nw"], ["month", "sm", "nm"], ["all", "sa", "na"]]) {
+      const v = all.filter((r) => r[n] > 0).map((r) => ({ ...r, av: Math.round((r[s] / r[n]) * 10) / 10, cnt: r[n] }));
+      v.sort((x, y) => y.av - x.av || y.cnt - x.cnt || x.name.localeCompare(y.name));
+      let rank = 0, last = null, pos = 0; const rk = {};
+      for (const r of v) { pos++; if (r.av !== last) { rank = pos; last = r.av; } rk[r.u] = rank; }
+      const me = v.find((r) => r.u === su.username);
+      out.periods[k] = { rows: v.slice(0, 10).map((r) => ({ r: rk[r.u], name: r.name, pts: r.av.toFixed(1), me: r.u === su.username })), me: me ? { r: rk[me.u], pts: me.av.toFixed(1), done: me.cnt } : null };
+    }
+    return out;
+  }
   for (const [k, f] of [["week", "w"], ["month", "m"], ["all", "a"]]) {
     const sorted = all.slice().sort((x, y) => y[f] - x[f] || y.d - x.d || x.name.localeCompare(y.name));
     let rank = 0, last = null, pos = 0; const rk = {};
@@ -377,7 +391,7 @@ async function route(req) {
       if (mk || nt) attendance.push({ date: d, status: mk || "", note: nt || "" });
     }
     attendance.sort((x, y) => (x.date < y.date ? 1 : -1));
-    let board = null; try { board = await boardFor(su); } catch {}
+    let board = null; try { board = await boardFor(su, true); } catch {}
     const reports = Object.values(rep).sort((x, y) => y.at - x.at);
     const att = { P: 0, L: 0, E: 0, A: 0 };
     for (const a of attendance) if (att[a.status] !== undefined) att[a.status]++;
@@ -608,6 +622,7 @@ async function route(req) {
     if (staff) return fail(403, "Chỉ học sinh mới gửi bản thu.");
     const exId = c, idx = parts[3];
     if (!isEx(exId) || !isIdx(idx)) return fail(400, "Bài không hợp lệ.");
+    if (exId === "xtra" && !["3", "9", "13", "14"].includes(String(user.grade || ""))) return fail(403, "Mục nộp ghi âm dành cho lớp A1, TOEIC và IELTS.");
     const buf = Buffer.from(await req.arrayBuffer());
     if (!buf.length) return fail(400, "Bản thu rỗng.");
     if (buf.length > MAX_AUDIO) return fail(413, "Bản thu quá dài. Hãy thu ngắn hơn rồi thử lại.");
