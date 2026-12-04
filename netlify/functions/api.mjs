@@ -647,7 +647,7 @@ async function route(req) {
     tr = str(tr.replace(/\s+/g, " "), 900); tgt = str(tgt.replace(/\s+/g, " "), 400);
     const words = (tr.match(/[A-Za-z0-9'’-]+/g) || []).length;
     meta[key] = { t: now, exp: now + REC_MS, mime, size: buf.length, label: str(label, 200), comment: "", commentAt: 0, seen: true, tr, tgt, secs: Math.min(120, Math.max(0, Number(req.headers.get("x-secs")) || 0)) };
-    if (words >= 2 && process.env.ANTHROPIC_API_KEY) meta[key].draft = { status: "pending", at: now };
+    if ((words >= 2 || process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY) && process.env.ANTHROPIC_API_KEY) meta[key].draft = { status: "pending", at: now };
     await DB.recmeta().setJSON(user.username, meta);
     if (meta[key].draft) {
       let ok = false;

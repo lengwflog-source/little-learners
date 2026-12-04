@@ -16,7 +16,7 @@ function xtraView(){
   ${!XT_SR()?'<div class="banner" style="margin:12px 0 0">Máy hoặc trình duyệt này không chuyển được giọng nói thành chữ, nên thầy sẽ tự nghe và nhận xét. Muốn có gợi ý tự động, hãy thu bằng <b>Chrome trên máy tính hoặc điện thoại Android</b>.</div>':''}
   ${rec?'<p class="small muted" style="margin:8px 0 0">Đang thu… nói rõ và to. Tối đa 2 phút.</p>':''}
   ${rec&&XT_SR()?'<div class="small" style="margin:8px 0 0;padding:8px 10px;border-radius:10px;background:var(--card-2,#f3f6ea)"><b>Máy đang nghe được:</b> <span id="xt-live" class="muted">…</span></div>':''}
-  ${!rec&&has&&XT_SR()?(XT.pend?'<p class="small muted" style="margin:10px 0 0">⏳ Đang nhận dạng chữ…</p>':XT.tr?`<p class="small" style="margin:10px 0 0">✅ Máy nghe được: “${esc(XT.tr)}”</p>`:`<p class="small" style="margin:10px 0 0;color:#b3261e">⚠️ Máy chưa nghe được chữ nào. ${esc(srWhy(XT.err))} Bạn vẫn gửi được, thầy sẽ tự nghe.</p>`):''}
+  ${!rec&&has&&XT_SR()?(XT.pend?'<p class="small muted" style="margin:10px 0 0">⏳ Đang nhận dạng chữ…</p>':XT.tr?`<p class="small" style="margin:10px 0 0">✅ Máy nghe được: “${esc(XT.tr)}”</p>`:`<p class="small" style="margin:10px 0 0;color:#b3261e">ℹ️ Thiết bị này chưa ghi được chữ. ${esc(srWhy(XT.err))} Bạn vẫn gửi được, thầy sẽ tự nghe.<br><span class="muted" style="font-size:.78rem">Mã chẩn đoán: ${esc(XT.dg||'')}</span></p>`):''}
   ${has&&!rec?`<div class="row" style="margin-top:12px;gap:10px"><button class="btn" data-xsend ${XT.busy?'disabled':''}>${XT.busy?'Đang gửi…':'📤 Gửi cho thầy'}</button><button class="btn ghost" data-xdrop ${XT.busy?'disabled':''}>Bỏ bản này</button></div>`:''}
   ${XT.msg?`<p class="small" style="margin:10px 0 0">${esc(XT.msg)}</p>`:''}</div>
   <h2 style="margin:26px 0 10px;font-size:1.3rem">Các bản bạn đã gửi</h2>
@@ -26,13 +26,13 @@ function xtraView(){
 /* Nhận dạng giọng nói bền hơn: tự khởi động lại khi bị ngắt, chờ kết quả cuối cùng, ghi lại mã lỗi */
 function srStart(live){
   const SRc=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SRc)return null;
-  const o={tr:'',it:'',err:'',on:true,rc:null,n:0,res:null};
+  const o={tr:'',it:'',err:'',on:true,rc:null,n:0,res:null,ev:{bat_dau:0,nghe_am:0,co_tieng:0,co_loi_noi:0,ket_qua:0,ngat:0}};
   const fatal=/^(not-allowed|service-not-allowed|audio-capture|network|language-not-supported)$/;
   function boot(){
     const rc=new SRc();o.rc=rc;rc.lang='en-US';rc.continuous=true;rc.interimResults=true;
-    rc.onresult=ev=>{let it='';for(let a=ev.resultIndex;a<ev.results.length;a++){if(ev.results[a].isFinal)o.tr+=' '+ev.results[a][0].transcript;else it+=ev.results[a][0].transcript}o.it=it;if(live)live((o.tr+' '+it).trim())};
-    rc.onerror=e=>{o.err=(e&&e.error)||'error'};
-    rc.onend=()=>{if(o.on&&!fatal.test(o.err)&&o.n++<30){try{boot()}catch(_){}}else if(o.res)o.res()};
+    rc.onresult=ev=>{let it='';for(let a=ev.resultIndex;a<ev.results.length;a++){if(ev.results[a].isFinal)o.tr+=' '+ev.results[a][0].transcript;else it+=ev.results[a][0].transcript}o.ev.ket_qua++;o.it=it;if(live)live((o.tr+' '+it).trim())};
+    rc.onerror=e=>{o.err=(e&&e.error)||'error'};rc.onstart=()=>o.ev.bat_dau++;rc.onaudiostart=()=>o.ev.nghe_am++;rc.onsoundstart=()=>o.ev.co_tieng++;rc.onspeechstart=()=>o.ev.co_loi_noi++;
+    rc.onend=()=>{o.ev.ngat++;if(o.on&&!fatal.test(o.err)&&o.n++<30){try{boot()}catch(_){}}else if(o.res)o.res()};
     try{rc.start()}catch(e){o.err=String(e&&e.name||'start-failed')}
   }
   boot();
@@ -45,7 +45,7 @@ async function xtraToggle(){
   try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const mr=new MediaRecorder(st);const ch=[];
     const sr=srStart(t=>{const lv=document.getElementById('xt-live');if(lv)lv.textContent=t||'…'});
     mr.ondataavailable=e=>{if(e.data.size)ch.push(e.data)};
-    mr.onstop=async()=>{clearTimeout(XT.rec&&XT.rec.tm);st.getTracks().forEach(t=>t.stop());if(XT.url)URL.revokeObjectURL(XT.url);XT.blob=new Blob(ch,{type:mr.mimeType||'audio/webm'});XT.url=URL.createObjectURL(XT.blob);XT.secs=Math.round((Date.now()-XT.t0)/1000);XT.rec=null;XT.msg='';XT.tr='';XT.err='';XT.pend=!!sr;render();if(sr){XT.tr=await sr.stop();XT.err=sr.err;XT.pend=false;render()}};
+    mr.onstop=async()=>{clearTimeout(XT.rec&&XT.rec.tm);st.getTracks().forEach(t=>t.stop());if(XT.url)URL.revokeObjectURL(XT.url);XT.blob=new Blob(ch,{type:mr.mimeType||'audio/webm'});XT.url=URL.createObjectURL(XT.blob);XT.secs=Math.round((Date.now()-XT.t0)/1000);XT.rec=null;XT.msg='';XT.tr='';XT.err='';XT.pend=!!sr;render();if(sr){XT.tr=await sr.stop();XT.err=sr.err;XT.dg=JSON.stringify(sr.ev);XT.pend=false;render()}};
     XT.t0=Date.now();XT.rec={mr,tm:setTimeout(()=>{try{mr.state!=='inactive'&&mr.stop()}catch(_){}},120000)};XT.msg='';mr.start();try{window.SFX&&SFX.start()}catch(_){};render()}
   catch(e){XT.rec=null;toast('Không mở được micro. Hãy bấm "Cho phép" khi trình duyệt hỏi quyền dùng micro.')}}
 async function xtraSend(){

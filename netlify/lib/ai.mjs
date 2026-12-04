@@ -233,6 +233,27 @@ export async function gradeSpeakPractice(question, text, secs) {
 }
 
 /* ---------- Bản nháp nhận xét cho bài ghi âm (A1, IELTS, TOEIC): chỉ giáo viên thấy, giáo viên sửa rồi mới gửi học viên ---------- */
+
+/* Chuyển giọng nói thành chữ ở máy chủ (OpenAI). Cần biến OPENAI_API_KEY. Trả về "" nếu không có khóa hoặc lỗi. */
+export async function transcribeAudio(buf, mime) {
+  const groq = process.env.GROQ_API_KEY, key = groq || process.env.OPENAI_API_KEY;
+  if (!key) return { text: "", err: "NO_STT_KEY" };
+  const url = groq ? "https://api.groq.com/openai/v1/audio/transcriptions" : "https://api.openai.com/v1/audio/transcriptions";
+  const model = process.env.STT_MODEL || (groq ? "whisper-large-v3-turbo" : "whisper-1");
+  const ext = /mp4|m4a|aac/.test(mime) ? "m4a" : /ogg/.test(mime) ? "ogg" : /wav/.test(mime) ? "wav" : /mpeg/.test(mime) ? "mp3" : "webm";
+  const fd = new FormData();
+  fd.append("file", new Blob([buf], { type: mime || "audio/webm" }), "rec." + ext);
+  fd.append("model", model);
+  fd.append("language", "en");
+  fd.append("response_format", "json");
+  try {
+    const r = await fetch(url, { method: "POST", headers: { authorization: "Bearer " + key }, body: fd, signal: AbortSignal.timeout(60000) });
+    if (!r.ok) { let m = ""; try { m = (await r.json()).error.message; } catch {} return { text: "", err: "STT " + r.status + (m ? ": " + m.slice(0, 120) : "") }; }
+    const j = await r.json();
+    return { text: String(j.text || "").replace(/\s+/g, " ").trim().slice(0, 900), err: "" };
+  } catch (e) { return { text: "", err: "STT " + String(e.message || e).slice(0, 100) }; }
+}
+
 export async function recDraftFromText({ label, target, transcript, secs }) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error("NO_KEY");
