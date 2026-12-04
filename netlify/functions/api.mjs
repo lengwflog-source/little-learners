@@ -294,22 +294,30 @@ function cleanVocab(arr) {
 /* ---------- Sổ nhận xét: AI nhận xét đầu tháng (ngày 1-7) và cuối tháng (từ ngày 24) ---------- */
 const periodOf = () => { const d = today(), day = Number(d.slice(8, 10)); return day <= 7 ? d.slice(0, 7) + "-A" : day >= 24 ? d.slice(0, 7) + "-E" : ""; };
 const periodName = (k) => (k.endsWith("-A") ? "Đầu tháng " : "Cuối tháng ") + Number(k.slice(5, 7)) + "/" + k.slice(0, 4);
+const SKILLS = [["Bài kiểm tra", /test|kiểm tra|quiz|exam/i], ["Nghe", /listen|nghe|audio/i], ["Đọc hiểu", /read|đọc|passage/i], ["Ngữ pháp", /grammar|ngữ pháp|tense|structure|cloze|fill/i], ["Từ vựng", /vocab|từ vựng|word|match|spell/i], ["Nói và phát âm", /speak|say|pronunc|phát âm|nói|record|rec\b/i], ["Viết", /writ|viết|build|order|sentence/i]];
+const skillOf = (x) => { const t = (x.title || "") + " " + (x.part || "") ; for (const [n, re] of SKILLS) if (re.test(t)) return n; return "Bài tập khác"; };
+function skillStats(rows) {
+  const g = {};
+  for (const r of rows) { const k = skillOf(r); (g[k] = g[k] || { n: 0, s: 0 }); g[k].n++; g[k].s += r.pct; }
+  return Object.entries(g).map(([name, v]) => ({ kyNang: name, soBaiDaLam: v.n, diemTrungBinh: Math.round(v.s / v.n) }));
+}
 async function monthlyComments(uname, su, ctx) {
   const PS = store("pcomm");
   const doc = (await PS.get(uname, { type: "json" })) || {};
   const key = periodOf();
-  if (key && !doc[key]) {
+  if (key && (!doc[key] || (doc[key].v || 0) < 2)) {
     const since = new Date(Date.now() - 45 * 86400000).getTime();
     const rows = [];
     for (const r of ctx.reports) if (r.at >= since) for (const x of r.rows || []) if (x.n > 0) rows.push({ part: (r.part || r.label || "").slice(0, 60), unit: (r.unit || "").slice(0, 60), title: x.title, pct: Math.round((x.c / x.n) * 100) });
-    const stats = { name: su.name, attendance: { ...ctx.att, rate: ctx.attRate }, missedAssignments: ctx.missed.slice(0, 8).map((m) => m.title + " (chưa làm " + m.left + "/" + m.total + " phần)"), scores: rows.slice(0, 40) };
+    const sk = skillStats(rows);
+    const stats = { tenHocSinh: shortName(su.name), diemDanh: { ...ctx.att, tyLe: ctx.attRate }, baiGiaoChuaLam: ctx.missed.slice(0, 8).length, theoKyNang: sk };
     let text = "";
     try { text = await aiMonthlyComment(stats); } catch (e) { text = ""; }
     if (!text) {
-      const strong = rows.filter((x) => x.pct >= 80).slice(0, 3).map((x) => x.title), weak = rows.filter((x) => x.pct < 60).slice(0, 3).map((x) => x.title);
-      text = `Điểm mạnh: ${strong.length ? strong.join("; ") : "bé học đều và tiếp thu ổn định."}\nCần cải thiện: ${weak.length ? weak.join("; ") : "chưa có phần nào quá yếu."}` + (ctx.missed.length ? `\nThái độ: còn ${ctx.missed.length} bài được giao quá hạn chưa làm, phụ huynh nhắc bé làm bài đúng hạn.` : "\nThái độ: bé làm bài được giao đầy đủ.");
-      doc[key] = { at: Date.now(), name: periodName(key), text, ai: false, temp: true };
-    } else doc[key] = { at: Date.now(), name: periodName(key), text, ai: true };
+      const strong = sk.filter((x) => x.diemTrungBinh >= 80).map((x) => x.kyNang), weak = sk.filter((x) => x.diemTrungBinh < 60).map((x) => x.kyNang);
+      text = `Điểm mạnh: ${strong.length ? "em làm tốt các phần " + strong.join(", ").toLowerCase() + "." : "em học đều và tiếp thu ổn định."}\nCần cải thiện: ${weak.length ? "em cần luyện thêm các phần " + weak.join(", ").toLowerCase() + "." : "hiện chưa có phần nào quá yếu."}` + (ctx.missed.length ? `\nThái độ học tập và lời khuyên: còn ${ctx.missed.length} bài được giao quá hạn chưa làm, phụ huynh nhắc em làm bài đúng hạn.` : "\nThái độ học tập và lời khuyên: em làm bài được giao đầy đủ, hãy tiếp tục duy trì.");
+      doc[key] = { at: Date.now(), name: periodName(key), text, ai: false, temp: true, v: 2 };
+    } else doc[key] = { at: Date.now(), name: periodName(key), text, ai: true, v: 2 };
     if (!doc[key].temp) { await PS.setJSON(uname, doc); }
     else { return [doc[key], ...Object.entries(doc).filter(([k, v]) => k !== key && !v.temp).sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([, v]) => v)]; }
   }
@@ -318,13 +326,14 @@ async function monthlyComments(uname, su, ctx) {
 async function aiMonthlyComment(stats) {
   const key = process.env.ANTHROPIC_API_KEY; if (!key) return "";
   const models = [...new Set([process.env.AI_QA_MODEL, process.env.AI_MODEL, "claude-haiku-5-5"].filter(Boolean))];
-  const system = "Bạn là giáo viên tiếng Anh viết nhận xét ngắn gọn, chân thành, lịch sự gửi phụ huynh bằng tiếng Việt. Chỉ dùng dữ liệu được cung cấp, không bịa. Viết 3 phần, mỗi phần 1-3 câu, đúng định dạng:\nĐiểm mạnh: ...\nCần cải thiện: ...\nThái độ học tập và lời khuyên: ...\nKhông dùng markdown.";
+  const system = "Bạn là giáo viên tiếng Anh viết nhận xét hằng tháng cho phụ huynh bằng tiếng Việt, giọng chân thành, lịch sự, dễ hiểu với người không học tiếng Anh. Chỉ dùng dữ liệu được cung cấp, không bịa. Gọi học sinh là \"em\" (có thể nêu tên một lần ở đầu).\nQUY TẮC: tuyệt đối KHÔNG nêu tên bài tập bằng tiếng Anh (như Listen and choose, Unit test…). Chỉ nói theo kỹ năng bằng tiếng Việt: nghe, đọc hiểu, ngữ pháp, từ vựng, nói và phát âm, viết, bài kiểm tra. Gộp các phần cùng kỹ năng lại, kỹ năng điểm trung bình từ 80 trở lên là điểm mạnh, dưới 60 là cần cải thiện. Kèm một lời khuyên cụ thể, dễ làm tại nhà.\nVí dụ giọng văn: \"Em làm tốt các bài ngữ pháp và nghe, điểm trung bình trên 85. Phần từ vựng em cần ôn thêm.\"\nViết đúng 3 phần, mỗi phần 1-3 câu, câu nào cũng phải đầy đủ, kết thúc bằng dấu chấm:\nĐiểm mạnh: ...\nCần cải thiện: ...\nThái độ học tập và lời khuyên: ...\nKhông dùng markdown.";
   for (const model of models) {
     try {
-      const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model, max_tokens: 600, system, messages: [{ role: "user", content: "Dữ liệu học tập của học viên (JSON):\n" + JSON.stringify(stats) }] }), signal: AbortSignal.timeout(9000) });
+      const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model, max_tokens: 1200, system, messages: [{ role: "user", content: "Dữ liệu học tập của học sinh (JSON):\n" + JSON.stringify(stats) }] }), signal: AbortSignal.timeout(9000) });
       if (!r.ok) continue;
-      const j = await r.json(); const t = (j.content || []).map((c) => c.text || "").join("").trim();
-      if (t) return t.slice(0, 1500);
+      const j = await r.json(); let t = (j.content || []).map((c) => c.text || "").join("").trim();
+      if (j.stop_reason === "max_tokens") { const k = Math.max(t.lastIndexOf("."), t.lastIndexOf("!")); if (k > 40) t = t.slice(0, k + 1); }
+      if (t && /Điểm mạnh/i.test(t)) return t.slice(0, 2000);
     } catch {}
   }
   return "";
