@@ -398,7 +398,8 @@ async function route(req) {
     for (const [d, doc] of await listAll(DB.attendance())) {
       const mk = doc && doc.marks && doc.marks[uname], nt = doc && doc.notes && doc.notes[uname];
       const rt = doc && doc.rate && doc.rate[uname];
-      if (mk || nt || rt) attendance.push({ date: d, status: mk || "", note: nt || "", rate: rt || {} });
+      const ts = doc && doc.test && doc.test[uname];
+      if (mk || nt || rt || ts) attendance.push({ date: d, status: mk || "", note: nt || "", rate: rt || {}, test: ts || null });
     }
     attendance.sort((x, y) => (x.date < y.date ? 1 : -1));
     let board = null; try { board = await boardFor(su, true); } catch {}
@@ -836,6 +837,24 @@ async function route(req) {
     items.sort((x, y) => y.t - x.t);
     return J(200, { items: items.slice(0, 600) });
   }
+  if (a === "rec" && b === "redraft" && m === "POST") {
+    const [, , who, exId, idx] = parts;
+    if (!isUser(who) || !isEx(exId) || !isIdx(idx)) return fail(400, "Yêu cầu không hợp lệ.");
+    if (!(await studentOf(who))) return fail(403, "Học sinh này không thuộc lớp bạn phụ trách.");
+    if (!process.env.ANTHROPIC_API_KEY) return fail(400, "Chưa cài khóa AI (ANTHROPIC_API_KEY) trên Netlify.");
+    const meta = await DB.recmeta().get(who, { type: "json" });
+    const key = exId + ":" + Number(idx);
+    if (!meta || !meta[key]) return fail(404, "Không tìm thấy bản thu.");
+    meta[key].draft = { status: "pending", at: Date.now() };
+    await DB.recmeta().setJSON(who, meta);
+    let ok = false;
+    try {
+      const r = await fetch(new URL(req.url).origin + "/.netlify/functions/rec-draft-background", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who, key, sig: await jobSig(who + "|rec|" + key) }) });
+      ok = r.ok || r.status === 202;
+    } catch {}
+    if (!ok) { meta[key].draft = { status: "error", at: Date.now(), err: "Không gọi được máy chủ AI." }; await DB.recmeta().setJSON(who, meta); return fail(502, "Không gọi được máy chủ AI."); }
+    return J(200, { ok: true, draft: meta[key].draft });
+  }
   if (a === "rec" && b === "comment" && m === "PUT") {
     const [, , who, exId, idx] = parts;
     if (!isUser(who) || !isEx(exId) || !isIdx(idx)) return fail(400, "Yêu cầu không hợp lệ.");
@@ -862,14 +881,15 @@ async function route(req) {
   }
   if (a === "attendance" && m === "GET") {
     const mine = ta ? new Set((await myStudents()).map((u) => u.username)) : null;
-    const dates = {}, notes = {}, rates = {};
+    const dates = {}, notes = {}, rates = {}, tests = {};
     for (const [d, doc] of await listAll(DB.attendance())) {
       if (!doc) continue;
       dates[d] = Object.fromEntries(Object.entries(doc.marks || {}).filter(([u]) => !mine || mine.has(u)));
       notes[d] = Object.fromEntries(Object.entries(doc.notes || {}).filter(([u]) => !mine || mine.has(u)));
       rates[d] = Object.fromEntries(Object.entries(doc.rate || {}).filter(([u]) => !mine || mine.has(u)));
+      tests[d] = Object.fromEntries(Object.entries(doc.test || {}).filter(([u]) => !mine || mine.has(u)));
     }
-    return J(200, { dates, notes, rates });
+    return J(200, { dates, notes, rates, tests });
   }
   if (a === "attendance" && isDate(b) && m === "PUT") {
     const allowed = ta ? new Set((await myStudents()).map((u) => u.username)) : null;
@@ -887,7 +907,16 @@ async function route(req) {
       const o = {}; for (const k of ["foc", "par", "cls", "hw"]) { const n = Number(v[k]); if (n >= 1 && n <= 4) o[k] = n; }
       if (Object.keys(o).length) rate[u] = o; else delete rate[u];
     }
-    await DB.attendance().setJSON(b, { date: b, marks, notes, rate });
+    const test = {};
+    for (const [u, v] of Object.entries(old.test || {})) test[u] = v;
+    if (body.test) for (const [u, v] of Object.entries(body.test)) {
+      if (!isUser(u) || !inScope(u) || !v || typeof v !== "object") continue;
+      const n = str(v.n, 80), sc = Number(v.s), mx = Number(v.m) || 10;
+      if (v.s === "" || v.s == null || !isFinite(sc) || sc < 0 || mx <= 0 || mx > 1000) { if (!n) { delete test[u]; continue; } }
+      const o = { n }; if (v.s !== "" && v.s != null && isFinite(sc) && sc >= 0) { o.s = sc; o.m = mx; }
+      if (o.n || o.s != null) test[u] = o; else delete test[u];
+    }
+    await DB.attendance().setJSON(b, { date: b, marks, notes, rate, test });
     return J(200, { ok: true });
   }
   if (a === "speak" && b === "all" && m === "GET") {

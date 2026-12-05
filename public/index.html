@@ -390,7 +390,7 @@ async function flush(){
 addEventListener('pagehide',()=>{if(dirty&&S.prof&&!S.isT&&API.tok){try{const{name,cls,ci,...rest}=S.prof;fetch('/api/progress',{method:'PUT',keepalive:true,headers:{'content-type':'application/json',authorization:'Bearer '+API.tok},body:JSON.stringify(rest)})}catch(e){}}});
 async function cfgOp(b){try{const r=await API.call('PUT','config',b);S.cfg=Object.assign({classes:[],assignments:[],announcement:'',checkin:null,ciByCls:{},mascotOff:false,lockOff:false},r.config||{})}catch(e){toast(e.message)}render()}
 async function copyText(t){try{await navigator.clipboard.writeText(t);toast('Đã sao chép')}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast('Đã sao chép')}catch(_){toast('Không sao chép được, hãy chọn và copy thủ công')}ta.remove()}}
-function logout(){API.tok=null;lsSet(TK,null);S.user=null;S.prof=null;S.all={};S.att={};S.isT=false;S.isTA=false;S.notes={};S.rates={};S.staff=null;S.taCred=null;S.uid=null;S.creds=null;X=null;location.hash='';render()}
+function logout(){API.tok=null;lsSet(TK,null);S.user=null;S.prof=null;S.all={};S.att={};S.isT=false;S.isTA=false;S.notes={};S.rates={};S.tests={};S.staff=null;S.taCred=null;S.uid=null;S.creds=null;X=null;location.hash='';render()}
 
 function refresh(force){const a=document.activeElement;
   if(!force&&a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&$('#app').contains(a)){pending=true;return}
@@ -408,7 +408,7 @@ function applyMe(d){const isStaff=!!(d.user&&(d.user.role==='teacher'||d.user.ro
   S.cfg=Object.assign({classes:[],assignments:[],announcement:'',checkin:null,ciByCls:{},mascotOff:false,lockOff:false},d.config||{});
   if(!S.isT){S.prof=Object.assign({ex:{},lv:{},ci:{},days:[]},d.progress||{},{name:d.user.name,cls:d.user.cls});if(!S.prof.ex)S.prof.ex={};normRec(S.prof,true);S.att={};Object.entries(d.mine||{}).forEach(([dt,c])=>{S.att[dt]={[S.uid]:c}})}}
 async function loadTeacher(){const[st,at]=await Promise.all([API.call('GET','students'),API.call('GET','attendance')]);
-  S.all={};st.students.forEach(x=>{S.all[x.username]=Object.assign({ex:{},lv:{},ci:{},days:[]},x.progress||{},{name:x.name,cls:x.cls,grade:x.grade||'',ptoken:x.ptoken||'',reports:x.reports||{}});normRec(S.all[x.username],false)});S.att=at.dates||{};S.notes=at.notes||{};S.rates=at.rates||{}}
+  S.all={};st.students.forEach(x=>{S.all[x.username]=Object.assign({ex:{},lv:{},ci:{},days:[]},x.progress||{},{name:x.name,cls:x.cls,grade:x.grade||'',ptoken:x.ptoken||'',reports:x.reports||{}});normRec(S.all[x.username],false)});S.att=at.dates||{};S.notes=at.notes||{};S.rates=at.rates||{};S.tests=at.tests||{}}
 let lastAct=Date.now(),lastPoll=0;['pointerdown','keydown','touchstart','wheel'].forEach(e=>addEventListener(e,()=>{lastAct=Date.now()},{passive:true}));
 /* hỏi máy chủ thưa: 90 giây/lần, dừng khi ẩn tab hoặc 5 phút không thao tác */
 async function poll(){if(!S.user||document.hidden||saving||dirty||Date.now()-lastAct>300000)return;
@@ -554,9 +554,9 @@ function annPassage(tr,errs,edit,id){tr=String(tr||'');const pos=[];(errs||[]).f
   return`<div class="annp"${edit?` data-annwrap="${esc(id)}"`:''}>“${o}”</div>${notes&&!edit?`<ul class="small annn">${notes}</ul>`:''}`}
 function aiRecBox(id,m){if(!m||!m.key||grp0(m))return'';const d=m.draft;if(!d&&!m.tr)return'';
   const tr=m.tr&&!(d&&d.status==='done'&&(d.errors||[]).length)?`<div class="small" style="margin-bottom:6px"><b>🗣️ Máy nghe được:</b> “${esc(m.tr)}”</div>`:'';
-  if(!d)return`<div class="aidr">${tr}<div class="small muted">Bản thu này chưa có bản nháp AI.</div></div>`;
-  if(d.status==='pending')return`<div class="aidr">${tr}<div class="small muted">🤖 AI đang soạn nhận xét… bấm “↻ Tải lại” sau ít phút.</div></div>`;
-  if(d.status==='error')return`<div class="aidr">${tr}<div class="small" style="color:var(--bad,#b3261e)">🤖 AI chưa soạn được: ${esc(d.err||'')}</div></div>`;
+  if(!d)return`<div class="aidr">${tr}<div class="small muted">Bản thu này chưa có bản nháp AI.</div><div style="margin-top:6px"><button class="btn ghost sm" data-redraft="${esc(id)}">🔄 Soạn lại bằng AI</button></div></div>`;
+  if(d.status==='pending')return`<div class="aidr">${tr}<div class="small muted">🤖 AI đang soạn nhận xét… bấm “↻ Tải lại” sau ít phút.</div><div style="margin-top:6px"><button class="btn ghost sm" data-redraft="${esc(id)}">🔄 Soạn lại bằng AI</button></div></div>`;
+  if(d.status==='error')return`<div class="aidr">${tr}<div class="small" style="color:var(--bad,#b3261e)">🤖 AI chưa soạn được: ${esc(d.err||'')}</div><div style="margin-top:6px"><button class="btn ghost sm" data-redraft="${esc(id)}">🔄 Soạn lại bằng AI</button></div></div>`;
   S.vdraft=S.vdraft||{};S.vdraft[id]=d;
   const rb=RUB.filter(([k])=>(d.rubric||{})[k]).map(([k,n])=>`<span class="rbchip lv-${d.rubric[k]}">${n}: ${l2(d.rubric[k])}</span>`).join('');
   return`<div class="aidr"><div class="row"><b>🤖 Bản đề xuất của AI</b><span class="small muted">(học viên chưa thấy)</span></div>${tr}${rb?`<div class="rbrow" style="margin:6px 0">${rb}</div>`:''}${d.summary?`<p style="margin:6px 0">${esc(d.summary)}</p>`:''}
@@ -867,7 +867,9 @@ function hwSuggest(L){if(!L.length)return 0;const miss=L.filter(x=>!x.ok).length
 function rateDots(uid,k,names,cur,sug){return`<div class="rdots" role="radiogroup">${names.map((n,i)=>`<button type="button" class="rd rd${i+1} ${cur===i+1?'on':''} ${!cur&&sug===i+1?'sug':''}" data-rate="${esc(uid)}|${k}|${i+1}" title="${esc(n)}" aria-label="${esc(n)}" aria-pressed="${cur===i+1}"></button>`).join('')}</div><div class="rlab ${cur?'':'muted'}">${cur?esc(names[cur-1]):(sug?'gợi ý: '+esc(names[sug-1]):'chưa chọn')}</div>`}
 function rateText(r){return RT.filter(([k])=>r&&r[k]).map(([k,n,l])=>n+': '+l[r[k]-1]).join(' · ')}
 function ratesHtml(r){return RT.filter(([k])=>r&&r[k]).map(([k,n,l])=>`<span class="rtchip rt${r[k]}">${esc(n)}: <b>${esc(l[r[k]-1])}</b></span>`).join('')}
-async function putRate(d,uid,obj){try{await API.call('PUT','attendance/'+d,{rate:{[uid]:obj}})}catch(e){toast('Không lưu được đánh giá: '+e.message)}}
+async function testHtml(x){return x&&(x.n||x.s!=null)?`<span class="rtchip rt3">📝 ${esc(x.n||'Bài kiểm tra')}${x.s!=null?': <b>'+esc(String(x.s))+'/'+esc(String(x.m||10))+'</b>':''}</span>`:''}
+async function putTest(d,uid,obj){try{await API.call('PUT','attendance/'+d,{test:{[uid]:obj}})}catch(e){toast('Không lưu được điểm kiểm tra: '+e.message)}}
+function putRate(d,uid,obj){try{await API.call('PUT','attendance/'+d,{rate:{[uid]:obj}})}catch(e){toast('Không lưu được đánh giá: '+e.message)}}
 function attendanceView(){const d=S.date,st=visibleStudents(),td=today();
   const sum={P:0,L:0,E:0,A:0,'':0};st.forEach(x=>sum[attOf(x.uid,d)||'']++);
   const codes=[];if(S.cfg.checkin&&S.cfg.checkin.date===d)codes.push({cls:'Tất cả lớp',code:S.cfg.checkin.code});
@@ -882,6 +884,7 @@ function attendanceView(){const d=S.date,st=visibleStudents(),td=today();
     return`<div class="card attr"><div class="row" style="gap:10px;flex-wrap:wrap"><b style="font-size:1.05rem">${esc(x.p.name||'')}</b><span class="small muted">${esc(x.p.cls||'')}</span>${self?'<span class="chip sky">tự điểm danh</span>':''}<span class="sp"></span><div class="seg" role="group">${[['P','Có mặt'],['L','Muộn'],['E','Có phép'],['A','Vắng']].map(([k,t])=>`<button class="${k} ${a===k?'on':''}" data-mark="${esc(x.uid)}|${k}">${t}</button>`).join('')}</div></div>
     <details class="hwd"><summary>${hl.length?`<span class="chip ${okn===hl.length?'good':(hl.length-okn===1?'warn':'bad')}">${okn===hl.length?'✅':'⚠️'} Bài về nhà: ${okn}/${hl.length} bài</span>`:'<span class="chip">Bài về nhà: chưa có bài giao trong 7 ngày</span>'}<span class="small muted"> · bấm xem chi tiết</span></summary>${hl.length?`<ul class="hwl">${hl.map(h=>`<li class="${h.ok?'ok':'no'}">${h.ok?'✓':'✗'} ${esc(h.a.title)} <span class="muted">· ${h.done}/${h.total} phần${h.a.due?' · hạn '+fmtD(h.a.due):''}</span></li>`).join('')}</ul>`:''}</details>
     <div class="rgrid">${RT.map(([k,n,l])=>`<div class="rcell"><div class="small"><b>${esc(n)}</b></div>${rateDots(x.uid,k,l,rt[k]||0,k==='hw'?sug:0)}</div>`).join('')}</div>
+    ${(()=>{const ts=(S.tests&&S.tests[d]&&S.tests[d][x.uid])||{};return`<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><span class="small"><b>📝 Điểm kiểm tra</b></span><input class="sel-in" style="flex:2;min-width:130px" data-tn="${esc(x.uid)}" maxlength="80" value="${esc(ts.n||'')}" placeholder="Tên bài (vd: Unit 3 test)" aria-label="Tên bài kiểm tra"><input class="sel-in" type="number" inputmode="decimal" step="0.1" min="0" style="width:72px" data-ts="${esc(x.uid)}" value="${ts.s!=null?esc(String(ts.s)):''}" placeholder="Điểm" aria-label="Điểm"><span class="small muted">/</span><input class="sel-in" type="number" inputmode="decimal" min="1" style="width:64px" data-tm="${esc(x.uid)}" value="${esc(String(ts.m||10))}" aria-label="Thang điểm"></div>`})()}
     <input class="sel-in" style="width:100%;margin-top:8px" data-note="${esc(x.uid)}" maxlength="400" value="${esc(nt[x.uid]||'')}" placeholder="Ghi thêm (không bắt buộc)…" aria-label="Ghi thêm cho ${esc(x.p.name||'')}"></div>`}).join('')}<p class="small muted" style="margin-top:10px">Các mức đánh giá và ghi chú sẽ hiện cùng điểm danh trên liên kết dành cho phụ huynh. Học sinh không thấy phần này.</p>`:'<div class="card"><p class="muted">Chưa có học sinh trong lớp này.</p></div>'}</div>`}
 
 function asPick(cls){const tg=S.cfg.taught||{},used=new Set();(S.cfg.assignments||[]).forEach(a=>{if(!a.cls||!cls||a.cls===cls)(a.ex||[]).forEach(x=>used.add(x))});
@@ -946,11 +949,11 @@ function parentView(){const P=S.ph;
   <div class="card" style="margin-bottom:14px"><div class="row"><b>🧭 Thái độ học tập</b><span class="sp"></span><span class="chip ${attit[1]}">${attit[0]}</span></div>
    ${missed.length?`<p class="small" style="margin:8px 0 6px">Các bài được giao đã quá hạn mà bé chưa làm (không tính điểm, ghi nhận vào thái độ học tập):</p><ul style="margin:0 0 4px 18px">${missed.map(m=>`<li><b>Không làm: ${esc(m.title)}</b> <span class="small muted">· hạn ${fmtD(m.due)} · chưa làm ${m.left}/${m.total} phần</span></li>`).join('')}</ul>`:'<p class="small muted" style="margin:8px 0 0">Bé làm đầy đủ các bài được giao đúng hạn. 👏</p>'}</div>
   <h3 style="margin:16px 0 8px;font-size:1.15rem">Điểm danh và nhận xét từng buổi</h3>
-  ${att.length?`<div class="tw"><table class="t" style="min-width:0"><thead><tr><th>Ngày</th><th>Điểm danh</th><th>Nhận xét của giáo viên</th></tr></thead><tbody>${att.map(a=>`<tr><td style="white-space:nowrap">${fmtD(a.date)}</td><td>${a.status&&st[a.status]?`<span class="chip ${st[a.status][1]}">${st[a.status][0]}</span>`:'<span class="muted">—</span>'}</td><td>${a.rate&&Object.keys(a.rate).length?`<div class="rtrow">${ratesHtml(a.rate)}</div>`:''}${a.note?`<div>${esc(a.note)}</div>`:''}${(!a.note&&!(a.rate&&Object.keys(a.rate).length))?'<span class="muted">—</span>':''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card"><p class="muted">Chưa có dữ liệu điểm danh.</p></div>'}</section>`;
+  ${att.length?`<div class="tw"><table class="t" style="min-width:0"><thead><tr><th>Ngày</th><th>Điểm danh</th><th>Nhận xét của giáo viên</th></tr></thead><tbody>${att.map(a=>`<tr><td style="white-space:nowrap">${fmtD(a.date)}</td><td>${a.status&&st[a.status]?`<span class="chip ${st[a.status][1]}">${st[a.status][0]}</span>`:'<span class="muted">—</span>'}</td><td>${a.test?`<div class="rtrow">${testHtml(a.test)}</div>`:''}${a.rate&&Object.keys(a.rate).length?`<div class="rtrow">${ratesHtml(a.rate)}</div>`:''}${a.note?`<div>${esc(a.note)}</div>`:''}${(!a.note&&!a.test&&!(a.rate&&Object.keys(a.rate).length))?'<span class="muted">—</span>':''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card"><p class="muted">Chưa có dữ liệu điểm danh.</p></div>'}</section>`;
   const growSec=`<section class="phsec"><h2 style="margin:6px 0 10px;font-size:1.5rem">📈 Sổ theo dõi phát triển</h2>${phGrid(reps)}
   ${reps.some(r=>r.note)?`<h3 style="margin:18px 0 8px;font-size:1.15rem">Lời nhắn của giáo viên khi báo điểm</h3>${reps.filter(r=>r.note).map(r=>`<div class="tcm"><b>${esc(r.label)}</b><p>${esc(r.note)}</p></div>`).join('')}`:''}
   ${P.board&&typeof boardHtml==='function'?`<h3 style="margin:22px 0 10px;font-size:1.15rem">🏆 Xếp hạng trong khối</h3><div class="card"><div class="small" style="margin:0 0 6px;font-weight:800">📅 Tuần này</div>${boardHtml(P.board,'week',false).replace(/<p class="small muted" style="margin-top:6px">Điểm[^<]*<\/p>/,'')}<div class="small" style="margin:18px 0 6px;font-weight:800">🗓️ Tháng này</div>${boardHtml(P.board,'month',false)}</div>`:''}</section>`;
-  const cmtSec=`<section class="phsec"><h2 style="margin:6px 0 10px;font-size:1.5rem">📝 Sổ nhận xét</h2><p class="small muted" style="margin-bottom:12px">Hệ thống tự tổng hợp điểm mạnh và điểm yếu của bé từ các bài đã làm và bài được giao, nhận xét 2 lần mỗi tháng (đầu tháng và cuối tháng).</p>
+  const cmtSec=`<section class="phsec"><h2 style="margin:6px 0 10px;font-size:1.5rem">📝 Sổ nhận xét</h2>
   ${cm.length?cm.map(c=>`<div class="card" style="margin-bottom:12px"><div class="row"><b>${esc(c.name)}</b><span class="sp"></span><span class="small muted">${fmtD(dstr(new Date(c.at)))}</span></div><div style="margin-top:8px;line-height:1.6">${esc(c.text).replace(/\n/g,'<br>')}</div></div>`).join(''):'<div class="card"><p class="muted">Chưa có nhận xét. Nhận xét đầu tiên sẽ xuất hiện vào đầu tháng (ngày 1–7) hoặc cuối tháng (từ ngày 24).</p></div>'}</section>`;
   const body=tab==='grow'?growSec:tab==='cmt'?cmtSec:evalSec;
   return head+`<div class="wrap ph" style="padding-block:28px"><div class="eyebrow">Báo cáo học tập</div><h1 style="font-size:clamp(2rem,5vw,2.8rem)">${esc(P.student.name)}</h1><p class="muted">${P.student.cls?'Lớp '+esc(P.student.cls)+' · ':''}${P.student.grade&&GN[P.student.grade]?esc(GN[P.student.grade]):''}</p>
@@ -966,7 +969,7 @@ async function putNote(d,uid,v){try{await API.call('PUT','attendance/'+d,{notes:
 
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
-  const t=e.target.closest('[data-ch],[data-ew],[data-qp],[data-vuse],[data-grade],[data-act],[data-tab],[data-go],[data-sel],[data-mark],[data-say],[data-rec],[data-recskip],[data-recretry],[data-recplay],[data-vplay],[data-annx],[data-rate],[data-rateall],[data-vsave],[data-vdel],[data-vf],[data-vstu],[data-vreload],[data-dlg],[data-flip],[data-bt],[data-br],[data-wc],[data-reset],[data-delas],[data-delcls],[data-tabx],[data-ie]');if(!t)return;
+  const t=e.target.closest('[data-ch],[data-ew],[data-qp],[data-vuse],[data-grade],[data-act],[data-tab],[data-go],[data-sel],[data-mark],[data-say],[data-rec],[data-recskip],[data-recretry],[data-recplay],[data-vplay],[data-redraft],[data-annx],[data-rate],[data-rateall],[data-vsave],[data-vdel],[data-vf],[data-vstu],[data-vreload],[data-dlg],[data-flip],[data-bt],[data-br],[data-wc],[data-reset],[data-delas],[data-delcls],[data-tabx],[data-ie]');if(!t)return;
   const D=t.dataset;
   if(D.act==='contact'){e.preventDefault();showContact();return}
   if(D.act==='phtab'){S.phTab=D.v;render();scrollTo(0,0);return}
@@ -991,6 +994,7 @@ document.addEventListener('click',async e=>{
   if(D.vdel){const[who,eid,i]=D.vdel.split('|');if(!confirm('Xóa bản thu này?'))return;API.call('DELETE','rec/'+encodeURIComponent(who)+'/'+eid+'/'+i).then(()=>{S.vlist=(S.vlist||[]).filter(x=>!(x.user===who&&x.key===eid+':'+i));render()}).catch(er=>toast(er.message));return}
   if(D.vf!==undefined){S.vf=D.vf;render();return}
   if(D.vstu!==undefined){const u=D.vstu;if(u==='*')S.vstu=[];else{const a=new Set(S.vstu||[]);if(a.has(u))a.delete(u);else a.add(u);S.vstu=[...a]}render();return}
+  if(D.redraft){const[who,eid,i]=D.redraft.split('|');t.disabled=true;API.call('POST','rec/redraft/'+encodeURIComponent(who)+'/'+eid+'/'+i,{}).then(r=>{const it=(S.vlist||[]).find(x=>x.user===who&&x.key===eid+':'+i);if(it)it.draft=r.draft;toast('AI đang soạn lại. Đợi 1–2 phút rồi bấm “↻ Tải lại”.');render()}).catch(er=>{toast(er.message);t.disabled=false});return}
   if(D.vreload!==undefined){S.vlist=null;render();return}
   if(D.recskip!==undefined){e.preventDefault();X.ans[+D.recskip]=true;refreshItem(+D.recskip);return}
   if(D.dlg!==undefined){if(D.dlg==='stop'){DLGTOK++;try{speechSynthesis.cancel()}catch(_){}stopDlgAudio()}else playDlgItem(X.E.items[+D.dlg]);return}
@@ -1098,6 +1102,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.dl)S.openL[d.dataset.dl]=d.open;if(d&&d.dataset&&d.dataset.vo){S.vopen=S.vopen||{};S.vopen[d.dataset.vo]=d.open}},true);
 document.addEventListener('change',e=>{const t=e.target;
+  if(t.dataset&&(t.dataset.tn!=null||t.dataset.ts!=null||t.dataset.tm!=null)){const uid=t.dataset.tn??t.dataset.ts??t.dataset.tm,d=S.date,c=t.closest('.card'),q=k=>c.querySelector('[data-'+k+'="'+uid+'"]');const o={n:q('tn').value.trim(),s:q('ts').value,m:q('tm').value||10};S.tests[d]=Object.assign({},S.tests[d]);if(o.n||o.s!=='')S.tests[d][uid]={n:o.n,s:o.s===''?undefined:+o.s,m:+o.m||10};else delete S.tests[d][uid];putTest(d,uid,o);return}
   if(t.dataset&&t.dataset.note!=null){const d=S.date,v=t.value.trim();S.notes[d]=Object.assign({},S.notes[d]);if(v)S.notes[d][t.dataset.note]=v;else delete S.notes[d][t.dataset.note];putNote(d,t.dataset.note,v);return}
   if(t.dataset&&t.dataset.asall){document.querySelectorAll('input[name=as-e][data-l="'+t.dataset.asall+'"]').forEach(c=>c.checked=t.checked);asRecount();return}
   if(t.name==='as-e'){asRecount();return}
