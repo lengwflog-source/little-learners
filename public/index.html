@@ -867,9 +867,9 @@ function hwSuggest(L){if(!L.length)return 0;const miss=L.filter(x=>!x.ok).length
 function rateDots(uid,k,names,cur,sug){return`<div class="rdots" role="radiogroup">${names.map((n,i)=>`<button type="button" class="rd rd${i+1} ${cur===i+1?'on':''} ${!cur&&sug===i+1?'sug':''}" data-rate="${esc(uid)}|${k}|${i+1}" title="${esc(n)}" aria-label="${esc(n)}" aria-pressed="${cur===i+1}"></button>`).join('')}</div><div class="rlab ${cur?'':'muted'}">${cur?esc(names[cur-1]):(sug?'gợi ý: '+esc(names[sug-1]):'chưa chọn')}</div>`}
 function rateText(r){return RT.filter(([k])=>r&&r[k]).map(([k,n,l])=>n+': '+l[r[k]-1]).join(' · ')}
 function ratesHtml(r){return RT.filter(([k])=>r&&r[k]).map(([k,n,l])=>`<span class="rtchip rt${r[k]}">${esc(n)}: <b>${esc(l[r[k]-1])}</b></span>`).join('')}
-async function testHtml(x){return x&&(x.n||x.s!=null)?`<span class="rtchip rt3">📝 ${esc(x.n||'Bài kiểm tra')}${x.s!=null?': <b>'+esc(String(x.s))+'/'+esc(String(x.m||10))+'</b>':''}</span>`:''}
+function testHtml(x){return x&&(x.n||x.s!=null)?`<span class="rtchip rt3">📝 ${esc(x.n||'Bài kiểm tra')}${x.s!=null?': <b>'+esc(String(x.s))+'/'+esc(String(x.m||10))+'</b>':''}</span>`:''}
 async function putTest(d,uid,obj){try{await API.call('PUT','attendance/'+d,{test:{[uid]:obj}})}catch(e){toast('Không lưu được điểm kiểm tra: '+e.message)}}
-function putRate(d,uid,obj){try{await API.call('PUT','attendance/'+d,{rate:{[uid]:obj}})}catch(e){toast('Không lưu được đánh giá: '+e.message)}}
+async function putRate(d,uid,obj){try{await API.call('PUT','attendance/'+d,{rate:{[uid]:obj}})}catch(e){toast('Không lưu được đánh giá: '+e.message)}}
 function attendanceView(){const d=S.date,st=visibleStudents(),td=today();
   const sum={P:0,L:0,E:0,A:0,'':0};st.forEach(x=>sum[attOf(x.uid,d)||'']++);
   const codes=[];if(S.cfg.checkin&&S.cfg.checkin.date===d)codes.push({cls:'Tất cả lớp',code:S.cfg.checkin.code});
