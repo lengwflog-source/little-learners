@@ -270,8 +270,14 @@ A=excellent, B=good, C=acceptable, D=needs improvement. "pron" can only be infer
       r = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model, max_tokens: 1200, system, messages: [{ role: "user", content: user }] }),
-        signal: AbortSignal.timeout(25000),
+        body: JSON.stringify({ model, max_tokens: 2500, system: system + "\nGọi công cụ submit_draft với kết quả. Mỗi ghi chú giải thích tối đa 1 câu ngắn.", messages: [{ role: "user", content: user }],
+          tools: [{ name: "submit_draft", description: "Nộp bản nháp nhận xét bài nói.", input_schema: { type: "object", properties: {
+            rubric: { type: "object", properties: { pron: { type: "string", enum: ["A", "B", "C", "D"] }, vocab: { type: "string", enum: ["A", "B", "C", "D"] }, answer: { type: "string", enum: ["A", "B", "C", "D"] } } },
+            summary: { type: "string" },
+            errors: { type: "array", items: { type: "object", properties: { quote: { type: "string" }, fix: { type: "string" }, note: { type: "string" } }, required: ["quote", "fix"] } },
+            model: { type: "string" } }, required: ["rubric", "summary"] } }],
+          tool_choice: { type: "tool", name: "submit_draft" } }),
+        signal: AbortSignal.timeout(40000),
       });
     } catch (e) { lastErr = "NET " + String(e.message).slice(0, 80); continue; }
     if (!r.ok) {
@@ -282,7 +288,8 @@ A=excellent, B=good, C=acceptable, D=needs improvement. "pron" can only be infer
     }
     try {
       const j = await r.json();
-      const raw = parseJson((j.content || []).map((c) => c.text || "").join(""));
+      const tu = (j.content || []).find((c) => c.type === "tool_use" && c.input && typeof c.input === "object");
+      const raw = tu ? tu.input : parseJson((j.content || []).map((c) => c.text || "").join(""));
       const rubric = {};
       for (const k of ["pron", "vocab", "answer"]) { const v = raw.rubric && raw.rubric[k]; if (["A", "B", "C", "D"].includes(v)) rubric[k] = v; }
       const errors = (Array.isArray(raw.errors) ? raw.errors : []).filter((c) => c && typeof c.quote === "string" && c.quote && transcript.includes(c.quote)).slice(0, 6)

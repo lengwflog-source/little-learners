@@ -397,7 +397,8 @@ async function route(req) {
     const attendance = [];
     for (const [d, doc] of await listAll(DB.attendance())) {
       const mk = doc && doc.marks && doc.marks[uname], nt = doc && doc.notes && doc.notes[uname];
-      if (mk || nt) attendance.push({ date: d, status: mk || "", note: nt || "" });
+      const rt = doc && doc.rate && doc.rate[uname];
+      if (mk || nt || rt) attendance.push({ date: d, status: mk || "", note: nt || "", rate: rt || {} });
     }
     attendance.sort((x, y) => (x.date < y.date ? 1 : -1));
     let board = null; try { board = await boardFor(su, true); } catch {}
@@ -845,8 +846,11 @@ async function route(req) {
     const text = str(body.comment, 1000);
     const rubric = {};
     for (const k of RUBRIC_KEYS) { const v = body.rubric && body.rubric[k]; if (RUBRIC_LV.includes(v)) rubric[k] = v; }
-    const has = !!text || Object.keys(rubric).length > 0;
-    Object.assign(meta[key], { comment: text, rubric, commentAt: has ? Date.now() : 0, seen: !has, by: has ? user.name : "" });
+    const trx = String(meta[key].tr || "");
+    const ann = (Array.isArray(body.ann) ? body.ann : []).filter((x) => x && typeof x.q === "string" && x.q && trx.includes(x.q)).slice(0, 10)
+      .map((x) => ({ q: x.q.slice(0, 140), fix: str(x.fix, 200), note: str(x.note, 250) })).filter((x) => x.fix);
+    const has = !!text || Object.keys(rubric).length > 0 || ann.length > 0;
+    Object.assign(meta[key], { comment: text, rubric, ann, annTr: ann.length ? trx.slice(0, 900) : "", commentAt: has ? Date.now() : 0, seen: !has, by: has ? user.name : "" });
     await DB.recmeta().setJSON(who, meta);
     return J(200, { ok: true, meta: meta[key] });
   }
@@ -858,13 +862,14 @@ async function route(req) {
   }
   if (a === "attendance" && m === "GET") {
     const mine = ta ? new Set((await myStudents()).map((u) => u.username)) : null;
-    const dates = {}, notes = {};
+    const dates = {}, notes = {}, rates = {};
     for (const [d, doc] of await listAll(DB.attendance())) {
       if (!doc) continue;
       dates[d] = Object.fromEntries(Object.entries(doc.marks || {}).filter(([u]) => !mine || mine.has(u)));
       notes[d] = Object.fromEntries(Object.entries(doc.notes || {}).filter(([u]) => !mine || mine.has(u)));
+      rates[d] = Object.fromEntries(Object.entries(doc.rate || {}).filter(([u]) => !mine || mine.has(u)));
     }
-    return J(200, { dates, notes });
+    return J(200, { dates, notes, rates });
   }
   if (a === "attendance" && isDate(b) && m === "PUT") {
     const allowed = ta ? new Set((await myStudents()).map((u) => u.username)) : null;
@@ -875,7 +880,14 @@ async function route(req) {
     for (const [u, v] of Object.entries(old.notes || {})) notes[u] = v;
     if (body.marks) for (const [u, v] of Object.entries(body.marks)) if (isUser(u) && inScope(u) && ["P", "L", "E", "A"].includes(v)) marks[u] = v;
     if (body.notes) for (const [u, v] of Object.entries(body.notes)) { const t = str(v, 400); if (!isUser(u) || !inScope(u)) continue; if (t) notes[u] = t; else delete notes[u]; }
-    await DB.attendance().setJSON(b, { date: b, marks, notes });
+    const rate = {};
+    for (const [u, v] of Object.entries(old.rate || {})) rate[u] = v;
+    if (body.rate) for (const [u, v] of Object.entries(body.rate)) {
+      if (!isUser(u) || !inScope(u) || !v || typeof v !== "object") continue;
+      const o = {}; for (const k of ["foc", "par", "cls", "hw"]) { const n = Number(v[k]); if (n >= 1 && n <= 4) o[k] = n; }
+      if (Object.keys(o).length) rate[u] = o; else delete rate[u];
+    }
+    await DB.attendance().setJSON(b, { date: b, marks, notes, rate });
     return J(200, { ok: true });
   }
   if (a === "speak" && b === "all" && m === "GET") {
