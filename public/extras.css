@@ -81,3 +81,10 @@
 .rtrow{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
 .rtchip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.82rem;background:#eef2e3}
 .rtchip.rt1{background:#d4efdf}.rtchip.rt2{background:#e6f2d0}.rtchip.rt3{background:#fdeebf}.rtchip.rt4{background:#f8d5d2}
+
+/* Tên thương hiệu luôn hiện, kể cả trên điện thoại */
+.top .brand b em{font-style:normal}
+@media (max-width:520px){
+  .top .brand b{display:block!important;font-size:1.05rem!important;line-height:1.05!important;white-space:nowrap}
+  .top .brand b em{display:block;font-family:var(--body,inherit);font-size:.56rem;font-weight:700;letter-spacing:.2em;color:var(--primary-deep,#3f8a63);margin-top:2px}
+}

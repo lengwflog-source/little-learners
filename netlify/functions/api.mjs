@@ -3,6 +3,7 @@
 import { getStore } from "@netlify/blobs";
 import crypto from "node:crypto";
 import { REC_MS, fkey, purgeUser } from "../lib/rec.mjs";
+import { pushTo, vapidPublic, subscribe as pushSub, unsubscribe as pushUnsub, inbox as pushInbox, hasSub as pushHas } from "../lib/push.mjs";
 import { aiStore, jobSig, cleanFb, AI_KEEP_MS, MAX_PER_DAY, askClaudeQA, gradeSpeakPractice } from "../lib/ai.mjs";
 
 export const config = { path: "/api/*" };
@@ -145,6 +146,14 @@ async function getCfg() {
   return { ...DEFAULT_CFG, ...c };
 }
 const stripDraft = (v) => { const { draft, tr, tgt, ...rest } = v || {}; return rest; };
+const withTimeout = (p, ms = 3500) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
+async function notifyStaffOf(stu, payload) {
+  try {
+    const us = (await listAll(DB.users())).map((x) => x[1]).filter((u) => u && (u.role === "teacher" || (u.role === "ta" && (u.classes || []).includes(stu.cls || ""))));
+    await withTimeout(pushTo(us.map((u) => u.username), payload));
+  } catch {}
+}
+const notifyUsers = async (names, payload) => { try { await withTimeout(pushTo(names, payload)); } catch {} };
 const taOk = (user, cls) => user.role === "teacher" || (user.role === "ta" && !!cls && (user.classes || []).includes(cls));
 function cfgFor(cfg, user) {
   const td = today();
@@ -352,6 +361,7 @@ async function route(req) {
   if (m !== "GET" && m !== "DELETE" && !(a === "rec" && b === "audio")) { try { body = (await req.json()) || {}; } catch { body = {}; } }
 
   /* public */
+  if (a === "push" && b === "inbox" && m === "GET") return J(200, { msgs: await pushInbox(String(c || "")) });
   if (a === "status" && m === "GET") {
     const has = await DB.config().get("hasTeacher");
     return J(200, { setup: !has, needsCode: !has && !!process.env.SETUP_CODE });
@@ -433,6 +443,9 @@ async function route(req) {
   const user = await auth(req);
   if (!user) return fail(401, "Phiên đăng nhập đã hết hạn.");
   const teacher = user.role === "teacher", ta = user.role === "ta", staff = teacher || ta;
+  if (a === "push" && b === "key" && m === "GET") return J(200, { key: await vapidPublic(), on: await pushHas(user.username) });
+  if (a === "push" && b === "sub" && m === "POST") { try { await pushSub(user.username, body.sub); } catch (e) { return fail(400, e.message); } return J(200, { ok: true }); }
+  if (a === "push" && b === "unsub" && m === "POST") { await pushUnsub(user.username, String(body.endpoint || "")); return J(200, { ok: true }); }
 
   if (a === "me" && m === "GET") {
     const out = { user: pub(user), config: cfgFor(await getCfg(), user) };
@@ -603,6 +616,7 @@ async function route(req) {
       t.msgs.push({ r: "teacher", x: text, t: Date.now(), by: user.name || "Thầy" });
       t.st = "replied"; t.seen = false; t.repAt = Date.now();
       await save(uid, th);
+      await notifyUsers([uid], { title: "💬 Thầy đã trả lời câu hỏi", body: "Em vào xem câu trả lời nhé.", url: "/#home" });
       return J(200, { thread: { ...t, user: stu.username, name: stu.name, cls: stu.cls || "" } });
     }
     return fail(404, "Không có thao tác này.");
@@ -659,6 +673,7 @@ async function route(req) {
       } catch {}
       if (!ok) { meta[key].draft = { status: "error", at: Date.now(), err: "Không gọi được máy chủ AI." }; await DB.recmeta().setJSON(user.username, meta); }
     }
+    await notifyStaffOf(user, { title: "🎙️ Bài ghi âm mới", body: (user.name || "Học viên") + " vừa nộp bài ghi âm.", url: "/#t-voice" });
     return J(200, { key, meta: stripDraft(meta[key]) });
   }
   if (a === "rec" && b === "mine" && m === "GET") {
@@ -776,6 +791,7 @@ async function route(req) {
       if (!(r.ok || r.status === 202)) throw new Error("x");
     } catch { doc[key].draft = { status: "error", at: Date.now(), err: "Không gọi được máy chủ chấm nháp." }; await EW.setJSON(user.username, doc); }
     const mine = { ...doc[key] }; delete mine.draft;
+    await notifyStaffOf(user, { title: "✍️ Bài viết mới", body: (user.name || "Học viên") + " vừa nộp bài viết.", url: "/#t-ew" });
     return J(200, { key, entry: mine });
   }
   if (a === "ew" && b === "mine" && m === "GET") {
@@ -810,6 +826,7 @@ async function route(req) {
     doc.msgs = [...(doc.msgs || []), msg].slice(-200);
     doc.lastS = msg.t; doc.seenT = doc.seenT || 0;
     await CH.setJSON(user.username, doc);
+    await notifyStaffOf(user, { title: "💬 Tin nhắn từ " + (user.name || "học viên"), body: x.slice(0, 80), url: "/#t-chat" });
     return J(200, { msg });
   }
   if (a === "chat" && b === "seen" && m === "PUT") {
@@ -871,12 +888,20 @@ async function route(req) {
     const has = !!text || Object.keys(rubric).length > 0 || ann.length > 0;
     Object.assign(meta[key], { comment: text, rubric, ann, annTr: ann.length ? trx.slice(0, 900) : "", commentAt: has ? Date.now() : 0, seen: !has, by: has ? user.name : "" });
     await DB.recmeta().setJSON(who, meta);
+    if (has) await notifyUsers([who], { title: "💬 Thầy đã nhận xét bài ghi âm", body: "Em vào xem nhận xét và chỗ cần sửa nhé.", url: "/#home" });
     return J(200, { ok: true, meta: meta[key] });
   }
   if (a === "config" && m === "PUT") {
     let cfg;
     try { cfg = applyCfgOp(await getCfg(), user, body); } catch (e) { return fail(400, e.message); }
     await DB.config().setJSON("main", cfg);
+    if (body.op === "addas") {
+      const na = cfg.assignments[cfg.assignments.length - 1];
+      if (na) {
+        const stus = (await listAll(DB.users())).map((x) => x[1]).filter((u) => u && u.role === "student" && (!na.cls || u.cls === na.cls));
+        await notifyUsers(stus.map((u) => u.username), { title: "📚 Có bài tập mới", body: na.title || "Thầy vừa giao bài mới cho em.", url: "/#home" });
+      }
+    }
     return J(200, { config: cfgFor(cfg, user) });
   }
   if (a === "attendance" && m === "GET") {
@@ -1065,6 +1090,7 @@ async function route(req) {
     e.corr = (Array.isArray(body.corr) ? body.corr : []).slice(0, 25).map((c) => ({ quote: str(c && c.quote, 200), type: str(c && c.type, 12) || "grammar", fix: str(c && c.fix, 200), note: str(c && c.note, 300) })).filter((c) => c.quote && typeof e.text === "string" && e.text.includes(c.quote));
     e.gradedAt = Date.now(); e.gradedBy = user.username; e.seen = false;
     await EW.setJSON(who, doc);
+    await notifyUsers([who], { title: "📝 Thầy đã chấm bài viết", body: "Em vào xem điểm và nhận xét nhé.", url: "/#home" });
     return J(200, { ok: true, entry: e });
   }
 
@@ -1090,6 +1116,7 @@ async function route(req) {
     const msg = { f: "t", x, t: Date.now(), by: user.name || "Giáo viên" };
     doc.msgs = [...(doc.msgs || []), msg].slice(-200);
     await CH.setJSON(who, doc);
+    await notifyUsers([who], { title: "💬 Tin nhắn từ thầy", body: x.slice(0, 80), url: "/#home" });
     return J(200, { msg });
   }
 

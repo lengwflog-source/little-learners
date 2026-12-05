@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#5a8a5c">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/pwa/icon-192.png">
+<link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mr.LONG's">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="color-scheme" content="only light">
 <meta name="supported-color-schemes" content="light only">
 <meta name="darkreader-lock">
@@ -261,7 +268,7 @@ const ART=`<svg viewBox="0 0 520 380" role="img" aria-label="Đồi xanh, ngôi 
 <path d="M0 380V280C110 250 210 286 310 276S460 252 520 270V380Z" fill="var(--art-hill2)"/>
 <g fill="#fff"><circle cx="60" cy="300" r="5"/><circle cx="150" cy="318" r="5"/><circle cx="380" cy="306" r="5"/><circle cx="470" cy="300" r="5"/></g><g fill="var(--sun)"><circle cx="60" cy="300" r="2"/><circle cx="150" cy="318" r="2"/><circle cx="380" cy="306" r="2"/><circle cx="470" cy="300" r="2"/></g></svg>`;
 const WAVE=`<svg class="wave" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30C220 70 440 0 700 28S1180 62 1440 20V60H0Z" fill="var(--bg)"/></svg>`;
-const LOGO=`<svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3 36.5 16.5V29.5a3 3 0 0 1-3 3H17.5L10 38.5v-6H6.5a3 3 0 0 1-3-3V16.5Z" fill="var(--mint)" stroke="var(--primary)" stroke-width="2" stroke-linejoin="round"/><path d="M20 28.5c-3.5-2.6-7-2.8-9.5-2V17.8c2.5-.8 6-.6 9.5 2 3.5-2.6 7-2.8 9.5-2V26.5c-2.5-.8-6-.6-9.5 2Z" fill="var(--peach)" stroke="var(--primary)" stroke-width="1.6" stroke-linejoin="round"/><path d="M20 19.8v8.7" stroke="var(--primary)" stroke-width="1.4"/><path d="M24.5 18.4v3.6l1.3-1 1.3 1v-4.1" fill="#f3a5b5"/></svg>`;
+const LOGO=`<svg width="38" height="42" viewBox="-2 -6 224 252" aria-hidden="true"><path fill="#6fb68f" d="M96 5Q110 -4 124 5L208 73Q220 82 220 98V188Q220 204 204 204H100L58 238Q53 242 52 236L55 204H16Q0 204 0 188V98Q0 82 12 73Z"/><path fill="#fff" d="M43 99Q76 90 106 103V168Q76 154 43 162Z"/><path fill="#fff" d="M114 103Q144 90 177 99V162Q144 154 114 168Z"/><path fill="#f0b24d" d="M140 96H153V127L146.5 121L140 127Z"/></svg>`;
 const ICONS={
  4:`<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M6 42V22l9-6 9 6v20M24 42V12l9-6 9 6v30M3 42h42M12 30h6M30 20h6M30 28h6M30 36h6"/></svg>`,
  5:`<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M3 40 17 16l8 12 6-8 14 20Z"/><circle cx="36" cy="10" r="4"/></svg>`,
@@ -390,7 +397,7 @@ async function flush(){
 addEventListener('pagehide',()=>{if(dirty&&S.prof&&!S.isT&&API.tok){try{const{name,cls,ci,...rest}=S.prof;fetch('/api/progress',{method:'PUT',keepalive:true,headers:{'content-type':'application/json',authorization:'Bearer '+API.tok},body:JSON.stringify(rest)})}catch(e){}}});
 async function cfgOp(b){try{const r=await API.call('PUT','config',b);S.cfg=Object.assign({classes:[],assignments:[],announcement:'',checkin:null,ciByCls:{},mascotOff:false,lockOff:false},r.config||{})}catch(e){toast(e.message)}render()}
 async function copyText(t){try{await navigator.clipboard.writeText(t);toast('Đã sao chép')}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast('Đã sao chép')}catch(_){toast('Không sao chép được, hãy chọn và copy thủ công')}ta.remove()}}
-function logout(){API.tok=null;lsSet(TK,null);S.user=null;S.prof=null;S.all={};S.att={};S.isT=false;S.isTA=false;S.notes={};S.rates={};S.tests={};S.staff=null;S.taCred=null;S.uid=null;S.creds=null;X=null;location.hash='';render()}
+function logout(){try{pushReset()}catch(e){}API.tok=null;lsSet(TK,null);S.user=null;S.prof=null;S.all={};S.att={};S.isT=false;S.isTA=false;S.notes={};S.rates={};S.tests={};S.staff=null;S.taCred=null;S.uid=null;S.creds=null;X=null;location.hash='';render()}
 
 function refresh(force){const a=document.activeElement;
   if(!force&&a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&$('#app').contains(a)){pending=true;return}
@@ -457,7 +464,7 @@ const hdr=()=>{const r=route(),I=(h,t,on)=>`<a href="#${h}" class="${on?'on':''}
   const navM=S.isT?'':`<details class="gdd navm" id="nmm"><summary aria-label="Menu chính, đang ở ${curS?curS[1].replace(/<[^>]+>/g,''):'Menu'}">☰ ${curS?curS[1]:'Menu'} <span class="car">▾</span></summary><div class="gmenu nmenu" role="menu">${SI.map(x=>`<a class="gitem nitem ${x[2]?'on':''}" role="menuitem" href="#${x[0]}">${x[1]}</a>`).join('')}</div></details>`;
   const nav=S.isT?navT:SI.map(x=>I(x[0],x[1],x[2])).join('');
   const nm=S.user?S.user.name:'';
-  return`<header class="top"><div class="wrap"><a class="brand" href="#${S.isT?'t-home':'home'}">${LOGO}<div><b>MR.LONG's ENGLISH HOUSE</b><span>${S.user?(GS[S.grade]||''):'Học · Luyện · Tiến bộ'}</span></div></a>${S.ready&&S.user?`<nav class="nav ${S.isT?'nd':''}" aria-label="Menu chính">${nav}</nav>${navM}${gradeSw()}<div class="who">${typeof bellHtml==='function'?bellHtml():''}<span class="avatar" aria-hidden="true">${esc((nm[0]||'?').toUpperCase())}</span><span>${esc(nm)}</span><a class="btn ghost sm" href="#profile">Tài khoản</a></div>`:''}</div></div></header>`};
+  return`<header class="top"><div class="wrap"><a class="brand" href="#${S.isT?'t-home':'home'}">${LOGO}<div><b>Mr.LONG's<em> ENGLISH HOUSE</em></b><span>${S.user?(GS[S.grade]||''):'Học · Luyện · Tiến bộ'}</span></div></a>${S.ready&&S.user?`<nav class="nav ${S.isT?'nd':''}" aria-label="Menu chính">${nav}</nav>${navM}${gradeSw()}<div class="who">${typeof bellHtml==='function'?bellHtml():''}<span class="avatar" aria-hidden="true">${esc((nm[0]||'?').toUpperCase())}</span><span>${esc(nm)}</span><a class="btn ghost sm" href="#profile">Tài khoản</a></div>`:''}</div></div></header>`};
 
 function render(){
   if(S.ph){document.body.classList.remove('g2');$('#app').innerHTML=parentView();return}
@@ -493,7 +500,7 @@ function render(){
     else body=S.isT?teacherHome():homeView();
   }
   const keepY=scrollY;
-  $('#app').innerHTML=hdr()+(S.fail&&S.ready?`<div class="wrap"><div class="banner err">${esc(S.fail)}</div></div>`:'')+(!S.isT&&r==='home'&&unseen()?`<div class="wrap"><div class="banner">💬 Thầy/cô vừa nhận xét ${unseen()} bản thu âm của bạn. <a href="#voice"><b>Xem ngay</b></a></div></div>`:'')+body+`<footer><div class="wrap">MR.LONG's ENGLISH HOUSE${S.user?' · '+(S.grade===6?'Tiếng Anh 6 · Học kì 1':(GS[S.grade]||'')):''}<div class="ct"><a href="#" data-act="contact">📞 Liên hệ · Zalo / SĐT</a></div></div></footer>`;
+  $('#app').innerHTML=hdr()+(S.fail&&S.ready?`<div class="wrap"><div class="banner err">${esc(S.fail)}</div></div>`:'')+(!S.isT&&r==='home'&&unseen()?`<div class="wrap"><div class="banner">💬 Thầy/cô vừa nhận xét ${unseen()} bản thu âm của bạn. <a href="#voice"><b>Xem ngay</b></a></div></div>`:'')+((r==='home'||r==='t-home')&&S.user&&typeof pushCard==='function'?pushCard():'')+body+`<footer><div class="wrap">MR.LONG's ENGLISH HOUSE${S.user?' · '+(S.grade===6?'Tiếng Anh 6 · Học kì 1':(GS[S.grade]||'')):''}<div class="ct"><a href="#" data-act="contact">📞 Liên hệ · Zalo / SĐT</a></div></div></footer>`;
   if(r.startsWith('ex-')===false)scrollTo(0,keepY);
 }
 
@@ -933,7 +940,7 @@ function phGrid(reps){
   const colAvg=cols.map(c=>mean(rows.map(r=>r.cell[c]))),all=mean(rows.map(r=>r.avg));
   return`<div class="tw"><table class="pgrid"><thead><tr><th>Unit</th>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>TB Unit</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.u)}</td>${cols.map(c=>`<td class="${phCls(r.cell[c])}">${f(r.cell[c])}</td>`).join('')}<td class="avgc ${phCls(r.avg)}">${f(r.avg)}</td></tr>`).join('')}</tbody><tfoot><tr><td>Điểm TB chung</td>${colAvg.map(v=>`<td>${f(v)}</td>`).join('')}<td class="avgc">${f(all)}</td></tr></tfoot></table></div><p class="small muted" style="margin-top:8px">Điểm thang 10, tính theo lần làm đầu tiên của bé. Dấu “—” là phần chưa có điểm. Điểm dưới 5 hiện màu đỏ.</p>`}
 function parentView(){const P=S.ph;
-  const head=`<header class="top"><div class="wrap"><div class="brand">${LOGO}<div><b>MR.LONG's ENGLISH HOUSE</b><span>Báo cáo học tập dành cho phụ huynh</span></div></div></div></header>`;
+  const head=`<header class="top"><div class="wrap"><div class="brand">${LOGO}<div><b>Mr.LONG's<em> ENGLISH HOUSE</em></b><span>Báo cáo học tập dành cho phụ huynh</span></div></div></div></header>`;
   if(P.loading)return head+'<div class="wrap" style="padding-block:40px"><div class="sk"></div></div>';
   if(P.err)return head+`<div class="wrap" style="padding-block:40px"><div class="banner err">${esc(P.err)}</div></div>`;
   const st={P:['Có mặt','good'],L:['Muộn','warn'],E:['Có phép','sky'],A:['Vắng','bad']};
@@ -1118,6 +1125,7 @@ init();
 <script src="ielts.js"></script>
 <script src="ew.js"></script>
 <script src="xtra.js"></script>
+<script src="push.js"></script>
 <script src="chat.js"></script>
 <script src="extras.js"></script>
 <script src="mascot.js"></script>
