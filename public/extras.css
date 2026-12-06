@@ -142,3 +142,10 @@
 .xtimg{position:relative;display:inline-block;margin:0 6px 6px 0}
 .xtimg img{width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line,#dfe8d8)}
 .xtimg button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:#333;color:#fff;font-size:14px;line-height:1;cursor:pointer}
+
+.rbhd{font-weight:800;font-size:.9rem;margin:2px 0 8px;color:var(--ink)}
+.rbgrid{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.rbs{display:grid;gap:4px;font-size:.85rem;margin-bottom:8px}.rbs span{font-weight:700}
+.rbsel{width:100%;padding:8px 10px;border:2px solid var(--line);border-radius:10px;background:var(--surface);font:inherit}
+@media(max-width:640px){.rbgrid{grid-template-columns:1fr}}
+.vdelb{color:#b3261e}

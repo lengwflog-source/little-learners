@@ -3,6 +3,7 @@
 import { getStore } from "@netlify/blobs";
 import crypto from "node:crypto";
 import { REC_MS, fkey, purgeUser } from "../lib/rec.mjs";
+import * as camp from "../lib/camp.mjs";
 import { pushTo, vapidPublic, subscribe as pushSub, unsubscribe as pushUnsub, inbox as pushInbox, hasSub as pushHas } from "../lib/push.mjs";
 import { aiStore, jobSig, cleanFb, AI_KEEP_MS, MAX_PER_DAY, askClaudeQA, gradeSpeakPractice } from "../lib/ai.mjs";
 
@@ -60,7 +61,9 @@ async function boardFor(su, avg = false) {
   }
   return out;
 }
-const RUBRIC_KEYS = ["pron", "vocab", "answer"], RUBRIC_LV = ["A", "B", "C", "D"];
+const RUBRIC_LV = ["A", "B", "C", "D"], BANDS = Array.from({ length: 17 }, (_, i) => String(1 + i / 2)), TENS = Array.from({ length: 21 }, (_, i) => String(i / 2));
+// pron/vocab/answer: lớp thường · fc/lr/gra/pr: IELTS (band 1-9) · lv: TOEIC Speaking (mức 1-8) · cpr/cs: khóa giao tiếp (phát âm A-D, điểm /10)
+const RUBRIC_OK = { pron: RUBRIC_LV, vocab: RUBRIC_LV, answer: RUBRIC_LV, cpr: RUBRIC_LV, fc: BANDS, lr: BANDS, gra: BANDS, pr: BANDS, lv: ["1", "2", "3", "4", "5", "6", "7", "8"], cs: TENS };
 const isEx = (v) => typeof v === "string" && /^[a-z0-9-]{3,40}$/.test(v);
 const isIdx = (v) => /^\d{1,3}$/.test(String(v));
 
@@ -644,12 +647,59 @@ async function route(req) {
     return fail(404, "Không có thao tác này.");
   }
   if (a === "config" && m === "GET") return J(200, { config: cfgFor(await getCfg(), user) });
+  // ---------- Dragon's Booster Camp ----------
+  if (a === "camp" && !b && m === "GET") {
+    const cc = await camp.getCfg();
+    const us = (await listAll(DB.users())).map((x) => x[1]).filter((u) => u && u.role === "student");
+    const mine = staff ? us.filter((u) => taOk(user, u.cls)) : us.filter((u) => u.username === user.username || (user.cls && u.cls === user.cls));
+    const L = await camp.allPts();
+    const rows = mine.map((u) => ({ user: u.username, name: u.name, cls: u.cls || "", pts: (L[u.username] && L[u.username].pts) || 0, grade: u.grade || "" })).sort((x, y) => y.pts - x.pts || x.name.localeCompare(y.name, "vi"));
+    const out = { cfg: { levels: cc.levels, rewards: cc.rewards, season: cc.season, since: cc.since, last: cc.last, ...(staff ? { crit: cc.crit, auto: cc.auto } : {}) }, board: rows.map((r) => (staff ? r : { name: r.name, cls: r.cls, pts: r.pts, me: r.user === user.username })) };
+    if (!staff) out.me = { pts: (L[user.username] && L[user.username].pts) || 0, log: ((L[user.username] && L[user.username].log) || []).slice(0, 15) };
+    return J(200, out);
+  }
+  if (a === "camp" && b === "pts" && m === "POST") {
+    if (!staff) return fail(403, "Chỉ giáo viên mới chấm điểm.");
+    const who = (Array.isArray(body.users) ? body.users : [body.user]).filter(isUser).slice(0, 60);
+    const d = Math.max(-50, Math.min(50, Math.round(Number(body.delta) || 0)));
+    if (!who.length || !d) return fail(400, "Chưa chọn học sinh hoặc điểm.");
+    const res = {};
+    for (const w of who) {
+      const su = await DB.users().get(w, { type: "json" });
+      if (!su || su.role !== "student" || !taOk(user, su.cls)) continue;
+      const L = await camp.addPts(w, d, str(body.why, 80) || (d > 0 ? "Điểm cộng" : "Điểm trừ"), user.name);
+      res[w] = L.pts;
+    }
+    if (who.length <= 4 && d > 0) await notifyUsers(Object.keys(res), { title: "🐲 Dragon's Booster Camp", body: "Em được +" + d + " điểm" + (str(body.why, 80) ? ": " + str(body.why, 80) : "") + ". Vào xem rồng của em nhé!", url: "/#camp" });
+    return J(200, { ok: true, pts: res });
+  }
+  if (a === "camp" && b === "cfg" && m === "PUT") {
+    if (!teacher) return fail(403, "Chỉ giáo viên mới chỉnh được.");
+    const c = camp.cleanCfg(body, await camp.getCfg());
+    await camp.saveCfg(c);
+    return J(200, { ok: true });
+  }
+  if (a === "camp" && b === "reset" && m === "POST") {
+    if (!teacher) return fail(403, "Chỉ giáo viên mới reset được.");
+    const us = (await listAll(DB.users())).map((x) => x[1]).filter((u) => u && u.role === "student");
+    const L = await camp.allPts();
+    const top = us.map((u) => ({ name: u.name, cls: u.cls || "", pts: (L[u.username] && L[u.username].pts) || 0 })).filter((x) => x.pts > 0).sort((x, y) => y.pts - x.pts).slice(0, 3);
+    await camp.resetSeason(top);
+    return J(200, { ok: true });
+  }
   if (a === "progress" && m === "PUT") {
     if (staff) return fail(403, "Tài khoản giáo viên/trợ giảng không có tiến trình học.");
     const old = (await DB.progress().get(user.username, { type: "json" })) || {};
     const next = cleanProgress(body, old);
     if (JSON.stringify(next).length > 450000) return fail(413, "Dữ liệu quá lớn.");
     await DB.progress().setJSON(user.username, next);
+    try {
+      const cfgA = await getCfg(), pa = (await camp.getCfg()).auto.assign;
+      if (pa > 0) for (const as of cfgA.assignments || []) {
+        if (!as || !as.id || !Array.isArray(as.ex) || !as.ex.length || (as.cls && as.cls !== user.cls)) continue;
+        if (as.ex.every((id) => next.ex && next.ex[id])) await camp.addPts(user.username, pa, "Hoàn thành bài giao: " + str(as.title, 40), "Tự động", "as:" + as.id);
+      }
+    } catch {}
     return J(200, { ok: true });
   }
   if (a === "checkin" && m === "POST") {
@@ -689,6 +739,7 @@ async function route(req) {
     meta[key] = { t: now, exp: now + REC_MS, mime, size: buf.length, label: str(label, 200), comment: "", commentAt: 0, seen: true, tr, tgt, secs: Math.min(120, Math.max(0, Number(req.headers.get("x-secs")) || 0)), task: tk ? tk.id : "", imgs: 0 };
     if ((words >= 2 || process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY) && process.env.ANTHROPIC_API_KEY) meta[key].draft = { status: "pending", at: now };
     await DB.recmeta().setJSON(user.username, meta);
+    if (tk) { try { const pt = (await camp.getCfg()).auto.task; if (pt > 0) await camp.addPts(user.username, pt, "Nộp bài ghi âm thầy giao", "Tự động", "tk:" + tk.id); } catch {} }
     if (meta[key].draft) {
       let ok = false;
       try {
@@ -830,6 +881,7 @@ async function route(req) {
     if (imgOk) { doc[key].img = 1; await IMG.set(user.username + "|" + key, body.img); }
     else if (body.keepImg && old && old.img) doc[key].img = 1;
     await EW.setJSON(user.username, doc);
+    if (doc[key].task) { try { const pt = (await camp.getCfg()).auto.task; if (pt > 0) await camp.addPts(user.username, pt, "Nộp bài viết thầy giao", "Tự động", "tk:" + doc[key].task); } catch {} }
     try {
       const r = await fetch(new URL(req.url).origin + "/.netlify/functions/ew-draft-background", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who: user.username, key, sig: await jobSig(user.username + "|ew|" + key) }) });
       if (!(r.ok || r.status === 202)) throw new Error("x");
@@ -925,7 +977,7 @@ async function route(req) {
     if (!meta || !meta[key]) return fail(404, "Không tìm thấy bản thu.");
     const text = str(body.comment, 1000);
     const rubric = {};
-    for (const k of RUBRIC_KEYS) { const v = body.rubric && body.rubric[k]; if (RUBRIC_LV.includes(v)) rubric[k] = v; }
+    for (const k of Object.keys(RUBRIC_OK)) { const v = body.rubric && body.rubric[k] != null ? String(body.rubric[k]) : ""; if (RUBRIC_OK[k].includes(v)) rubric[k] = v; }
     const trx = String(meta[key].tr || "");
     const ann = (Array.isArray(body.ann) ? body.ann : []).filter((x) => x && typeof x.q === "string" && x.q && trx.includes(x.q)).slice(0, 10)
       .map((x) => ({ q: x.q.slice(0, 140), fix: str(x.fix, 200), note: str(x.note, 250) })).filter((x) => x.fix);

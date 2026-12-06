@@ -254,13 +254,18 @@ export async function transcribeAudio(buf, mime) {
   } catch (e) { return { text: "", err: "STT " + String(e.message || e).slice(0, 100) }; }
 }
 
-export async function recDraftFromText({ label, target, transcript, secs }) {
+export async function recDraftFromText({ label, target, transcript, secs, scheme }) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error("NO_KEY");
   const models = [...new Set([process.env.AI_QA_MODEL, process.env.AI_MODEL, "claude-haiku-5-5", "claude-sonnet-5-5"].filter(Boolean))];
   const system = `You are a careful, encouraging English speaking teacher for Vietnamese learners (CEFR A1 to B1, IELTS band 3.0-5.5, TOEIC). Reply with ONE JSON object only, no markdown. Write all explanations in Vietnamese; keep quoted English exactly as in the transcript.
 Return: {"rubric":{"pron":"A|B|C|D","vocab":"A|B|C|D","answer":"A|B|C|D"},"summary":"2-3 sentences in Vietnamese: strengths and the main thing to improve","errors":[{"quote":"exact words from the transcript","fix":"corrected English","note":"short Vietnamese explanation (grammar, word choice, missing word, or pronunciation guess)"}],"model":"a better version of the answer in simple English"}
 A=excellent, B=good, C=acceptable, D=needs improvement. "pron" can only be inferred from the speech-recognition transcript (words that were misrecognised often signal unclear pronunciation); say so briefly in summary if unsure. Do not invent errors: list at most 6, each quote must appear in the transcript.`;
+  const SC = {
+    ielts: { keys: ["fc", "lr", "gra", "pr"], enumv: Array.from({ length: 17 }, (_, i) => String(1 + i / 2)), note: `\nSCORING: this is an IELTS Speaking student. In "rubric" give a band (1 to 9 in 0.5 steps, as a string) for fc = Fluency & Coherence, lr = Lexical Resource, gra = Grammatical Range & Accuracy, pr = Pronunciation, using the official IELTS Speaking band descriptors. Do NOT use A-D. Be realistic and slightly conservative.` },
+    toeic: { keys: ["lv"], enumv: ["1", "2", "3", "4", "5", "6", "7", "8"], note: `\nSCORING: this is a TOEIC Speaking student. In "rubric" give lv = the TOEIC Speaking proficiency level 1 to 8 as a string (8 = scale 190-200, 7 = 160-180, 6 = 130-150, 5 = 110-120, 4 = 80-100, below 4 = under 80). Judge pronunciation, intonation/stress, grammar, vocabulary, cohesion and completeness of the response. Do NOT use A-D.` },
+    com: { keys: ["cpr", "cs"], enumv: null, note: `\nSCORING: this is a general English communication student. In "rubric" give cpr = pronunciation grade A|B|C|D first, then cs = an overall score out of 10 (0 to 10, steps of 0.5, as a string) that reflects pronunciation first, then fluency, vocabulary and answering the question.` },
+  }[scheme] || null;
   const wc = (transcript.match(/[A-Za-z0-9'’-]+/g) || []).length;
   const user = `Exercise prompt / label: "${label || ""}"\nTarget text the student should say (may be empty for free answers): "${target || ""}"\nStudent spoke about ${secs || "?"} seconds (${wc} words, transcribed by automatic speech recognition; do not penalise obvious recognition errors).\nTRANSCRIPT:\n"""\n${transcript}\n"""`;
   let lastErr = "";
@@ -270,9 +275,9 @@ A=excellent, B=good, C=acceptable, D=needs improvement. "pron" can only be infer
       r = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model, max_tokens: 2500, system: system + "\nGọi công cụ submit_draft với kết quả. Mỗi ghi chú giải thích tối đa 1 câu ngắn.", messages: [{ role: "user", content: user }],
+        body: JSON.stringify({ model, max_tokens: 2500, system: system + (SC ? SC.note : "") + "\nGọi công cụ submit_draft với kết quả. Mỗi ghi chú giải thích tối đa 1 câu ngắn.", messages: [{ role: "user", content: user }],
           tools: [{ name: "submit_draft", description: "Nộp bản nháp nhận xét bài nói.", input_schema: { type: "object", properties: {
-            rubric: { type: "object", properties: { pron: { type: "string", enum: ["A", "B", "C", "D"] }, vocab: { type: "string", enum: ["A", "B", "C", "D"] }, answer: { type: "string", enum: ["A", "B", "C", "D"] } } },
+            rubric: { type: "object", properties: SC ? Object.fromEntries(SC.keys.map((k) => [k, k === "cpr" ? { type: "string", enum: ["A", "B", "C", "D"] } : k === "cs" ? { type: "string", enum: Array.from({ length: 21 }, (_, i) => String(i / 2)) } : { type: "string", enum: SC.enumv }])) : { pron: { type: "string", enum: ["A", "B", "C", "D"] }, vocab: { type: "string", enum: ["A", "B", "C", "D"] }, answer: { type: "string", enum: ["A", "B", "C", "D"] } } },
             summary: { type: "string" },
             errors: { type: "array", items: { type: "object", properties: { quote: { type: "string" }, fix: { type: "string" }, note: { type: "string" } }, required: ["quote", "fix"] } },
             model: { type: "string" } }, required: ["rubric", "summary"] } }],
@@ -291,7 +296,7 @@ A=excellent, B=good, C=acceptable, D=needs improvement. "pron" can only be infer
       const tu = (j.content || []).find((c) => c.type === "tool_use" && c.input && typeof c.input === "object");
       const raw = tu ? tu.input : parseJson((j.content || []).map((c) => c.text || "").join(""));
       const rubric = {};
-      for (const k of ["pron", "vocab", "answer"]) { const v = raw.rubric && raw.rubric[k]; if (["A", "B", "C", "D"].includes(v)) rubric[k] = v; }
+      for (const k of (SC ? SC.keys : ["pron", "vocab", "answer"])) { const v = raw.rubric && raw.rubric[k] != null ? String(raw.rubric[k]) : ""; const okv = k === "cpr" || k === "pron" || k === "vocab" || k === "answer" ? ["A", "B", "C", "D"] : k === "cs" ? Array.from({ length: 21 }, (_, i) => String(i / 2)) : SC.enumv; if (okv.includes(v)) rubric[k] = v; }
       const errors = (Array.isArray(raw.errors) ? raw.errors : []).filter((c) => c && typeof c.quote === "string" && c.quote && transcript.includes(c.quote)).slice(0, 6)
         .map((c) => ({ quote: c.quote.slice(0, 140), fix: String(c.fix || "").slice(0, 200), note: String(c.note || "").slice(0, 250) }));
       return { rubric, summary: String(raw.summary || "").slice(0, 700), errors, model: String(raw.model || "").slice(0, 700) };

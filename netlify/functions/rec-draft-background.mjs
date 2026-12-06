@@ -25,7 +25,11 @@ export default async (req) => {
     if (words(sttText) >= 2) e.tr = sttText;
   }
   if (words(e.tr) < 2) out = { status: "error", at: Date.now(), err: sttErr === "NO_STT_KEY" ? "Máy học viên không ghi được chữ, và máy chủ chưa cài khóa chuyển giọng nói (GROQ_API_KEY hoặc OPENAI_API_KEY)." : sttErr ? "Không chuyển được giọng nói thành chữ (" + sttErr + ")." : "Không nghe ra chữ nào trong bản thu." };
-  else try { out = { status: "done", at: Date.now(), ...(await recDraftFromText({ label: e.label, target: e.tgt, transcript: e.tr, secs: e.secs })) }; }
+  else try {
+    let scheme = "";
+    try { const su = await getStore({ name: "users", consistency: "strong" }).get(who, { type: "json" }); const g = Number(su && su.grade); scheme = g === 9 ? "ielts" : (g === 13 || g === 14) ? "toeic" : g === 3 ? "com" : ""; } catch {}
+    out = { status: "done", at: Date.now(), ...(await recDraftFromText({ label: e.label, target: e.tgt, transcript: e.tr, secs: e.secs, scheme })) };
+  }
   catch (err) { out = { status: "error", at: Date.now(), err: err.message === "NO_KEY" ? "Chưa cài khóa AI." : String(err.message).slice(0, 160) }; }
   const cur = (await META.get(who, { type: "json" })) || {};
   if (cur[key] && cur[key].t === t0) { if (words(cur[key].tr) < 2 && words(e.tr) >= 2) { cur[key].tr = e.tr; cur[key].trSrc = "server"; } cur[key].draft = out; await META.setJSON(who, cur); }

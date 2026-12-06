@@ -42,13 +42,25 @@ function taskAssignCard(){
    <div class="field"><label>Ảnh đề bài (không bắt buộc)</label><div class="row" style="gap:10px;align-items:center"><label class="btn ghost sm" style="cursor:pointer">📷 Chọn ảnh<input type="file" accept="image/*" id="tk-f" hidden></label><span id="tk-pv">${TKX.img?`<img class="tkimg sm" src="${TKX.img}" alt=""> <button class="btn ghost sm" data-tk="rmimg">Bỏ ảnh</button>`:''}</span></div></div>
    <div class="grid g2" style="gap:12px"><div class="field"><label for="tk-c">Lớp</label><select id="tk-c">${S.isTA?'':'<option value="">Tất cả lớp</option>'}${cl.map(c=>`<option>${esc(c)}</option>`).join('')}</select></div><div class="field"><label for="tk-d">Hạn nộp</label><input type="date" id="tk-d"></div></div>
    <button class="btn" data-tk="add">Giao bài</button>
-   <div style="margin-top:16px"><b>Đã giao (${list.length})</b>${list.length?list.map(a=>`<div class="row" style="gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);align-items:flex-start"><div style="flex:1;min-width:0"><div><span class="chip ${a.kind==='write'?'sky':'good'}">${a.kind==='write'?'✍️ Viết':'🎙️ Ghi âm'}</span> <b>${esc(a.title)}</b></div><div class="small muted">${a.cls?'Lớp '+esc(a.cls):'Tất cả lớp'}${a.due?' · hạn '+esc(fmtD?fmtD(a.due):a.due):''}</div>${a.prompt?`<div class="small" style="white-space:pre-wrap;margin-top:4px">${esc(a.prompt)}</div>`:''}${a.img?`<div style="margin-top:6px">${tkImgTag(a.id)}</div>`:''}</div><button class="btn ghost sm" data-tk="del|${esc(a.id)}">Xóa</button></div>`).join(''):'<p class="muted small" style="margin:8px 0 0">Chưa giao bài nào.</p>'}</div>
+   <div style="margin-top:16px"><b>Đã giao (${list.length})</b>${list.length?list.map(a=>`<div class="row" style="gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);align-items:flex-start"><div style="flex:1;min-width:0"><div><span class="chip ${a.kind==='write'?'sky':'good'}">${a.kind==='write'?'✍️ Viết':'🎙️ Ghi âm'}</span> <b>${esc(a.title)}</b></div><div class="small muted">${a.cls?'Lớp '+esc(a.cls):'Tất cả lớp'}${a.due?' · hạn '+esc(fmtD?fmtD(a.due):a.due):''}</div>${a.prompt?`<div class="small" style="white-space:pre-wrap;margin-top:4px">${esc(a.prompt)}</div>`:''}${a.img?`<div style="margin-top:6px">${tkImgTag(a.id)}</div>`:''}</div><div style="display:grid;gap:6px"><button class="btn sm" data-tk="share|${esc(a.id)}">📤 Gửi Zalo</button><button class="btn ghost sm" data-tk="del|${esc(a.id)}">Xóa</button></div></div>`).join(''):'<p class="muted small" style="margin:8px 0 0">Chưa giao bài nào.</p>'}</div>
    <p class="small muted" style="margin:12px 0 0">Bài ghi âm của học viên hiện ở mục <b>Bản thu âm</b>; bài viết hiện ở mục <b>Bài viết</b> (có đính ảnh nếu học viên gửi).</p></div>`}
 /* ---------- học viên: danh sách bài giao ---------- */
 function taskCard(){
   if(S.isT||!S.user)return'';const l=tkMine();if(!l.length)return'';
   return`<div class="wrap"><div class="card tkcard" style="margin:8px 0 14px"><h3 style="margin:0 0 8px">📌 Bài thầy giao (viết / ghi âm)</h3>${l.map(a=>{const dn=tkDone(a);
     return`<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="chip ${a.kind==='write'?'sky':'good'}">${a.kind==='write'?'✍️ Viết bài':'🎙️ Ghi âm'}</span><b>${esc(a.title)}</b>${dn?'<span class="chip good">✓ Đã nộp</span>':''}<span class="sp"></span>${a.due?`<span class="small muted">hạn ${esc(fmtD?fmtD(a.due):a.due)}</span>`:''}</div>${a.prompt?`<p style="margin:6px 0;white-space:pre-wrap">${esc(a.prompt)}</p>`:''}${a.img?`<div style="margin:6px 0">${tkImgTag(a.id)}</div>`:''}<button class="btn sm" data-tk="do|${esc(a.id)}">${a.kind==='write'?'Viết bài':'Thu âm'}${dn?' lại':''}</button></div>`}).join('')}</div></div>`}
+/* ---------- chia sẻ liên kết (Zalo) ---------- */
+function tkShareSend(text,url){
+  const full=text+'\n'+url;
+  const copy=()=>{try{navigator.clipboard.writeText(full).then(()=>toast('Đã sao chép! Mở Zalo và dán (giữ rồi chọn Dán) để gửi cho lớp.'),()=>toast('Không sao chép được, hãy thử lại.'))}catch(e){toast('Không sao chép được, hãy thử lại.')}};
+  if(navigator.share){navigator.share({text:full}).catch(er=>{if(er&&er.name!=='AbortError')copy()})}else copy()}
+function tkShare(kind,id){
+  const base=location.origin+location.pathname;let ti='',cls='',due='',pr='',url=base+'#home',ic='📌';
+  if(kind==='task'){const a=(S.cfg.tasks||[]).find(x=>x.id===id);if(!a)return;ti=a.title;cls=a.cls;due=a.due;pr=a.prompt;ic=a.kind==='write'?'✍️ Bài viết':'🎙️ Bài ghi âm'}
+  else{const a=(S.cfg.assignments||[]).find(x=>x.id===id);if(!a)return;ti=a.title;cls=a.cls;due=a.due;ic='📚 Bài tập';
+    url=base+(a.ex&&a.ex.length?'#ex-'+a.ex[0]:((a.lessons||[])[0]?'#lesson-'+a.lessons[0]:'#home'))}
+  const t=['Mr.LONG\'s ENGLISH HOUSE','📌 Thầy giao bài: '+ti+' ('+ic+')',cls?'Lớp: '+cls:'',due?'Hạn nộp: '+(typeof fmtD==='function'?fmtD(due):due):'',pr?'Yêu cầu: '+String(pr).slice(0,300):'','Các em đăng nhập rồi bấm vào liên kết để làm bài nhé:'].filter(Boolean).join('\n');
+  tkShareSend(t,url)}
 /* ---------- sự kiện ---------- */
 document.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='tk-f'&&t.files&&t.files[0]){try{TKX.img=await tkShrink(t.files[0]);const pv=document.getElementById('tk-pv');if(pv)pv.innerHTML=`<img class="tkimg sm" src="${TKX.img}" alt=""> <button class="btn ghost sm" data-tk="rmimg">Bỏ ảnh</button>`}catch(er){toast(er.message)}t.value=''}});
@@ -64,6 +76,8 @@ document.addEventListener('click',e=>{
     if(S.isTA&&!c){toast('Hãy chọn lớp bạn phụ trách');return}
     const a={id:Date.now().toString(36),kind:document.getElementById('tk-k').value,title:ti,prompt:(document.getElementById('tk-p').value||''),cls:c,due:document.getElementById('tk-d').value||''};
     t.disabled=true;cfgOp({op:'addtask',a,img:TKX.img||undefined}).then(()=>{TKX.img='';toast('Đã giao bài');render()}).catch(er=>{t.disabled=false;toast(er.message||'Chưa giao được')});return}
+  if(act==='share'){tkShare('task',id);return}
+  if(act==='shareas'){tkShare('as',id);return}
   if(act==='del'){askBox('Xóa bài giao này? (bài học viên đã nộp vẫn được giữ)','Xóa','🗑').then(ok=>{if(ok)cfgOp({op:'deltask',id}).then(()=>toast('Đã xóa'))});return}
   if(act==='do'){const a=tkOpen().find(x=>x.id===id);if(!a)return;
     if(a.kind==='write'){S.ewTask=a.id;S.ewDraft={t:a.title,x:''};location.hash='#ew-me'}

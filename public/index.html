@@ -233,6 +233,7 @@ footer{padding-block:30px 40px;color:var(--muted);font-size:.84rem;text-align:ce
 <link rel="stylesheet" href="flash.css">
 <link rel="stylesheet" href="match.css">
 <link rel="stylesheet" href="extras.css">
+<link rel="stylesheet" href="camp.css">
 <link rel="stylesheet" href="mascot.css">
 <link rel="stylesheet" href="thpt.css">
 <link rel="stylesheet" href="qa.css">
@@ -456,10 +457,10 @@ async function init(){
 const route=()=>{const h=(location.hash||'').slice(1);return h||(S.isT?'t-home':'home')};
 addEventListener('hashchange',()=>{scrollTo(0,0);render()});
 const hdr=()=>{const r=route(),I=(h,t,on)=>`<a href="#${h}" class="${on?'on':''}">${t}</a>`;
-  const TI=[['t-home','Tổng quan',r==='t-home'],['t-students','Học sinh',r.startsWith('t-student')],['t-attendance','Điểm danh',r==='t-attendance'],['t-assign','Giao bài',r==='t-assign'],['t-voice','Bản thu âm',r==='t-voice'],['t-qa','Giải đáp'+(typeof qaNavBadge==='function'?qaNavBadge():''),r==='t-qa']].concat(S.isTA?[]:[['t-ai','Chấm IELTS',r==='t-ai'],['t-ew','Extra Writing',r==='t-ew'],['t-ta','Trợ giảng',r==='t-ta']]).concat([['lessons','Bài học',r==='lessons'||r.startsWith('lesson-')||r.startsWith('ex-')]]);
+  const TI=[['t-home','Tổng quan',r==='t-home'],['t-students','Học sinh',r.startsWith('t-student')],['t-attendance','Điểm danh',r==='t-attendance'],['t-assign','Giao bài',r==='t-assign'],['t-voice','Bản thu âm',r==='t-voice'],['t-camp','🐲 Booster Camp',r==='t-camp'],['t-qa','Giải đáp'+(typeof qaNavBadge==='function'?qaNavBadge():''),r==='t-qa']].concat(S.isTA?[]:[['t-ai','Chấm IELTS',r==='t-ai'],['t-ew','Extra Writing',r==='t-ew'],['t-ta','Trợ giảng',r==='t-ta']]).concat([['lessons','Bài học',r==='lessons'||r.startsWith('lesson-')||r.startsWith('ex-')]]);
   const cur=TI.find(x=>x[2]);
   const navT=`<details class="gdd" id="ndd"><summary aria-label="Menu chính, đang ở ${cur?cur[1].replace(/<[^>]+>/g,''):'Menu'}">☰ ${cur?cur[1]:'Menu'} <span class="car">▾</span></summary><div class="gmenu nmenu" role="menu">${TI.map(x=>`<a class="gitem nitem ${x[2]?'on':''}" role="menuitem" href="#${x[0]}">${x[1]}</a>`).join('')}</div></details>`;
-  const SI=[['home','Trang chủ',r==='home'],['lessons','Bài học',r==='lessons'||r.startsWith('lesson-')||r.startsWith('ex-')],['flash','Flashcard',r==='flash'],['progress','Tiến độ',r==='progress']].concat(bankOK()?[['vocab','Kho từ vựng',r==='vocab']]:[]).concat((!S.isT&&S.user&&typeof notesView==='function')?[['notes','Sổ chỉnh sửa',r==='notes']]:[]).concat((!S.isT&&S.user&&typeof boardView==='function')?[['board','Xếp hạng',r==='board']]:[]).concat((typeof xtraOK==='function'&&xtraOK())?[['xtra','Nộp ghi âm',r==='xtra']]:[]).concat([['voice','Bản thu'+(unseen()?` <span class="badge">${unseen()}</span>`:''),r==='voice']]);
+  const SI=[['home','Trang chủ',r==='home'],['lessons','Bài học',r==='lessons'||r.startsWith('lesson-')||r.startsWith('ex-')],['flash','Flashcard',r==='flash'],['progress','Tiến độ',r==='progress']].concat(bankOK()?[['vocab','Kho từ vựng',r==='vocab']]:[]).concat((!S.isT&&S.user&&typeof notesView==='function')?[['notes','Sổ chỉnh sửa',r==='notes']]:[]).concat((!S.isT&&S.user&&typeof boardView==='function')?[['board','Xếp hạng',r==='board']]:[]).concat((typeof xtraOK==='function'&&xtraOK())?[['xtra','Nộp ghi âm',r==='xtra']]:[]).concat((!S.isT&&S.user&&typeof campView==='function')?[['camp','🐲 Booster Camp',r==='camp']]:[]).concat([['voice','Bản thu'+(unseen()?` <span class="badge">${unseen()}</span>`:''),r==='voice']]);
   const curS=SI.find(x=>x[2]);
   const navM=S.isT?'':`<details class="gdd navm" id="nmm"><summary aria-label="Menu chính, đang ở ${curS?curS[1].replace(/<[^>]+>/g,''):'Menu'}">☰ ${curS?curS[1]:'Menu'} <span class="car">▾</span></summary><div class="gmenu nmenu" role="menu">${SI.map(x=>`<a class="gitem nitem ${x[2]?'on':''}" role="menuitem" href="#${x[0]}">${x[1]}</a>`).join('')}</div></details>`;
   const nav=S.isT?navT:SI.map(x=>I(x[0],x[1],x[2])).join('');
@@ -485,6 +486,8 @@ function render(){
     else if(r==='t-attendance'&&S.isT)body=attendanceView();
     else if(r==='t-assign'&&S.isT)body=assignView();
     else if(r==='t-voice'&&S.isT)body=teacherVoiceView();
+    else if(r==='t-camp'&&S.isT&&typeof campTeacher==='function')body=campTeacher();
+    else if(r==='camp'&&!S.isT&&typeof campView==='function')body=campView();
     else if(r==='t-qa'&&S.isT&&typeof qaTeacherView==='function')body=qaTeacherView();
     else if(r==='t-ai'&&S.isT&&!S.isTA)body=ieTeacherAi();
     else if(r==='t-ew'&&S.isT)body=ewTeacher();
@@ -565,17 +568,24 @@ function aiRecBox(id,m){if(!m||!m.key||grp0(m))return'';const d=m.draft;if(!d&&!
   if(d.status==='pending')return`<div class="aidr">${tr}<div class="small muted">🤖 AI đang soạn nhận xét… bấm “↻ Tải lại” sau ít phút.</div><div style="margin-top:6px"><button class="btn ghost sm" data-redraft="${esc(id)}">🔄 Soạn lại bằng AI</button></div></div>`;
   if(d.status==='error')return`<div class="aidr">${tr}<div class="small" style="color:var(--bad,#b3261e)">🤖 AI chưa soạn được: ${esc(d.err||'')}</div><div style="margin-top:6px"><button class="btn ghost sm" data-redraft="${esc(id)}">🔄 Soạn lại bằng AI</button></div></div>`;
   S.vdraft=S.vdraft||{};S.vdraft[id]=d;
-  const rb=RUB.filter(([k])=>(d.rubric||{})[k]).map(([k,n])=>`<span class="rbchip lv-${d.rubric[k]}">${n}: ${l2(d.rubric[k])}</span>`).join('');
+  const rb=rbChips(d.rubric);
   return`<div class="aidr"><div class="row"><b>🤖 Bản đề xuất của AI</b><span class="small muted">(học viên chưa thấy)</span></div>${tr}${rb?`<div class="rbrow" style="margin:6px 0">${rb}</div>`:''}${d.summary?`<p style="margin:6px 0">${esc(d.summary)}</p>`:''}
   ${(d.errors||[]).length&&m.tr?`<div class="small" style="margin-top:8px"><b>Bài nói đã đánh dấu lỗi</b> <span class="muted">· bấm chữ màu xanh để sửa lại, bấm × để bỏ lỗi không đúng. Học viên sẽ thấy đoạn này khi thầy bấm “Lưu nhận xét”.</span></div>${annPassage(m.tr,d.errors,true,id)}<ul class="small" style="margin:4px 0 6px 18px">${d.errors.map(e=>e.note?`<li><b>${esc(e.fix)}</b> <span class="muted">· ${esc(e.note)}</span></li>`:'').join('')}</ul>`:''}
   ${d.model?`<div class="small"><b>Câu trả lời mẫu:</b> ${esc(d.model)}</div>`:''}
   <div class="row" style="margin-top:8px"><button class="btn sm" data-vuse="${esc(id)}">Dùng bản này (điền vào ô nhận xét)</button><span class="small muted">Thầy nghe lại, sửa nếu cần, rồi bấm “Lưu nhận xét” để gửi cho học viên.</span></div></div>`}
 const grp0=m=>false;
-function fbForm(id,m,grp){m=m||{};const r=m.rubric||{};
-  return`${grp?'':aiRecBox(id,m)}<div class="fbf"><div class="tw"><table class="t rub"><thead><tr><th>Tiêu chí</th>${RLV.map(l=>`<th>${l[1]}</th>`).join('')}</tr></thead><tbody>${RUB.map(([k,n])=>`<tr><td>${n}</td>${RLV.map(([v])=>`<td><label class="rk"><input type="radio" name="rb-${esc(id)}-${k}" data-rb="${esc(id)}" data-rk="${k}" value="${v}" data-was="${r[k]===v?1:0}" ${r[k]===v?'checked':''} aria-label="${n}: ${l2(v)}"><span></span></label></td>`).join('')}</tr>`).join('')}</tbody></table></div>
-  <div class="small muted" style="margin:4px 0 8px">Bấm vào ô để tick, bấm lần nữa để bỏ tick.</div>
+function abcdTable(id,r,list){return`<div class="tw"><table class="t rub"><thead><tr><th>Tiêu chí</th>${RLV.map(l=>`<th>${l[1]}</th>`).join('')}</tr></thead><tbody>${list.map(([k,n])=>`<tr><td>${n}</td>${RLV.map(([v])=>`<td><label class="rk"><input type="radio" name="rb-${esc(id)}-${k}" data-rb="${esc(id)}" data-rk="${k}" value="${v}" data-was="${r[k]===v?1:0}" ${r[k]===v?'checked':''} aria-label="${n}: ${l2(v)}"><span></span></label></td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
+function rbSel(id,r,k,label,opts){return`<label class="rbs"><span>${label}</span><select class="rbsel" data-rbs="${esc(id)}" data-rk="${k}"><option value="">— chưa chấm —</option>${opts.map(([v,t])=>`<option value="${v}" ${r[k]===v?'selected':''}>${t}</option>`).join('')}</select></label>`}
+function rbBody(id,m){const r=m.rubric||{},sc=schemeOf(m.grade);
+  if(sc==='ielts'){const o=BANDV.slice().reverse().map(v=>[v,v]);return`<div class="rbhd">Chấm theo tiêu chí IELTS Speaking (band 1–9, có thể .5)</div><div class="rbgrid">${rbSel(id,r,'fc','Fluency &amp; Coherence · trôi chảy, mạch lạc',o)}${rbSel(id,r,'lr','Lexical Resource · từ vựng',o)}${rbSel(id,r,'gra','Grammatical Range &amp; Accuracy · ngữ pháp',o)}${rbSel(id,r,'pr','Pronunciation · phát âm',o)}</div><div class="small muted" style="margin:4px 0 8px">Overall tự tính: trung bình 4 tiêu chí, làm tròn tới 0.5.</div>`}
+  if(sc==='toeic'){const o=[8,7,6,5,4,3,2,1].map(v=>[String(v),'Mức '+v+' · '+TLV[v][0]+' điểm · '+TLV[v][1].split(':')[0]]);return`<div class="rbhd">Chấm theo thang TOEIC Speaking (mức 1–8)</div>${rbSel(id,r,'lv','Mức đạt được',o)}<div class="small muted" id="tlvh-${esc(id)}" style="margin:6px 0 8px">${r.lv&&TLV[r.lv]?esc(TLV[r.lv][1]):'Chọn mức để xem mô tả.'}</div>`}
+  if(sc==='com')return`<div class="rbhd">Khóa giao tiếp: chấm phát âm trước, rồi cho điểm trên 10</div>${abcdTable(id,r,[['cpr','1. Phát âm']])}${rbSel(id,r,'cs','2. Điểm tổng (trên 10)',TENV.slice().reverse().map(v=>[v,v+'/10']))}<div class="small muted" style="margin:4px 0 8px">Phát âm quan trọng nhất, rồi đến trôi chảy, từ vựng và trả lời đúng câu hỏi.</div>`;
+  return abcdTable(id,r,RUB)+'<div class="small muted" style="margin:4px 0 8px">Bấm vào ô để tick, bấm lần nữa để bỏ tick.</div>'}
+function fbForm(id,m,grp){m=m||{};
+  return`${grp?'':aiRecBox(id,m)}<div class="fbf">${rbBody(id,m)}
   <textarea class="txt" rows="2" data-vc="${esc(id)}" placeholder="Nhận xét thêm bằng chữ (không bắt buộc): phát âm, ngữ điệu, lời khuyên…">${esc(m.comment||'')}</textarea>
   <div class="row" style="margin-top:8px"><button class="btn sm" data-vsave="${esc(id)}">${grp?'Lưu cho cả nhóm':'Lưu nhận xét'}</button>${grp?'<span class="small muted">Áp dụng cho tất cả bản thu của bài này; từng bản vẫn sửa riêng được.</span>':''}</div></div>`}
+document.addEventListener('change',e=>{const t=e.target;if(t&&t.matches&&t.matches('select[data-rbs][data-rk="lv"]')){const h=document.getElementById('tlvh-'+t.dataset.rbs);if(h)h.textContent=TLV[t.value]?TLV[t.value][1]:'Chọn mức để xem mô tả.'}});
 const l2=v=>(RLV.find(l=>l[0]===v)||[0,''])[1];
 function teacherVoiceView(){
   if(S.vlist===null){S.vlist=[];API.call('GET','recs').then(r=>{S.vlist=r.items||[];S.vloaded=true;render()}).catch(e=>{S.vloaded=true;toast(e.message);render()});}
@@ -589,11 +599,11 @@ function teacherVoiceView(){
     return`<details class="card vstu" data-vo="s:${esc(p.user)}" ${vo('s:'+p.user,sel.size>0||people.length===1)?'open':''}><summary><b>${esc(p.name)}</b> <span class="muted small">${esc(p.cls||'')}</span><span class="sp"></span><span class="chip">${p.n} bản thu</span>${p.todo?`<span class="chip warn">${p.todo} chưa nhận xét</span>`:'<span class="chip good">Đã nhận xét hết</span>'}</summary>
     ${groups.map(([eid,xs])=>{xs.sort((a,b)=>Number(a.key.split(':')[1])-Number(b.key.split(':')[1]));const live=xs.filter(x=>!x.expired);const gid=p.user+'|'+eid+'|*';
       const rows=xs.map(x=>{const idx=x.key.split(':')[1],id=p.user+'|'+eid+'|'+idx,fb=hasFb(x);
-        const ch=fb?RUB.filter(([k])=>(x.rubric||{})[k]).map(([k,n])=>`<span class="rbchip lv-${x.rubric[k]}">${n}: ${l2(x.rubric[k])}</span>`).join(''):'';
-        return`<div class="vr2"><div class="vr2h"><div class="vr2t"><b>${esc(x.label||'(bản thu)')}</b>${x.task?' <span class="chip sky">📌 Bài giao</span>':''}<span class="muted small">${fmtT(x.t)}</span></div>${x.expired?'<span class="chip">Đã hết hạn</span>':`<span class="chip">còn ${daysLeft(x)}</span>`}${x.expired?'':`<button class="btn sm" data-vplay="${esc(id)}">▶ Nghe</button>`}</div>
+        const ch=fb?rbChips(x.rubric):'';
+        return`<div class="vr2"><div class="vr2h"><div class="vr2t"><b>${esc(x.label||'(bản thu)')}</b>${x.task?' <span class="chip sky">📌 Bài giao</span>':''}<span class="muted small">${fmtT(x.t)}</span></div>${x.expired?'<span class="chip">Đã hết hạn</span>':`<span class="chip">còn ${daysLeft(x)}</span>`}${x.expired?'':`<button class="btn sm" data-vplay="${esc(id)}">▶ Nghe</button>`}${S.isTA?'':`<button class="btn ghost sm vdelb" title="Xóa bản thu này" data-vdel="${esc(id)}">🗑 Xóa</button>`}</div>
         ${typeof recImgsHtml==='function'?recImgsHtml(p.user,eid,idx,x):''}
         ${x.expired?(fb?tcmHtml(x):''):`<details class="vfb" data-vo="r:${esc(id)}" ${vo('r:'+id,false)?'open':''}><summary>${fb?'<span class="chip good">✓ Đã nhận xét</span> '+ch+(x.comment?' <span class="muted small">'+esc(x.comment.slice(0,60))+(x.comment.length>60?'…':'')+'</span>':''):'<span class="chip warn">✍ Nhận xét</span>'+(x.draft&&x.draft.status==='done'?' <span class="chip sky">🤖 Có đề xuất AI</span>':x.draft&&x.draft.status==='pending'?' <span class="chip">🤖 AI đang soạn…</span>':'')}</summary>${fbForm(id,x,false)}${S.isTA?'':`<div class="row" style="margin-top:6px"><span class="sp"></span><button class="btn ghost sm" data-vdel="${esc(id)}">Xóa bản thu</button></div>`}</details>`}</div>`}).join('');
-      return`<div class="vgrp"><div class="vgh"><b>${esc(exTitleOf(eid))}</b>${live.length>1?`<details class="vfb vall" data-vo="g:${esc(gid)}" ${vo('g:'+gid,false)?'open':''}><summary><span class="chip sky">✍ Nhận xét cả bài (${live.length} bản thu)</span></summary>${fbForm(gid,{},true)}</details>`:''}</div>${rows}</div>`}).join('')}</details>`};
+      return`<div class="vgrp"><div class="vgh"><b>${esc(exTitleOf(eid))}</b>${live.length>1?`<details class="vfb vall" data-vo="g:${esc(gid)}" ${vo('g:'+gid,false)?'open':''}><summary><span class="chip sky">✍ Nhận xét cả bài (${live.length} bản thu)</span></summary>${fbForm(gid,{grade:p.grade},true)}</details>`:''}</div>${rows}</div>`}).join('')}</details>`};
   return`<div class="wrap" style="padding-block:28px"><h1 style="font-size:clamp(2rem,5vw,2.8rem)">Bản thu âm của học sinh</h1><p class="muted">Bản thu tự xóa sau 7 ngày. Nhận xét bạn viết (và các ô tick) sẽ hiện cho học sinh đọc, có chuông báo, và được giữ lâu hơn bản thu.</p>
   <div class="row" style="margin-block:12px"><div class="seg"><button class="${S.vf==='all'?'on':''}" data-vf="all">Tất cả</button><button class="${S.vf==='todo'?'on':''}" data-vf="todo">Chưa nhận xét</button></div>${cl.length?`<select class="sel-in" id="vcls" onchange="S.cls=this.value;S.vstu=[];render()"><option value="">Tất cả lớp</option>${cl.map(c=>`<option ${c===S.cls?'selected':''}>${esc(c)}</option>`).join('')}</select>`:''}<button class="btn ghost sm" data-vreload>↻ Tải lại</button></div>
   ${chips}
@@ -771,9 +781,20 @@ function recStatus(k,i,url,a,done){const m=S.recs[k],st=RS[k];
   if(m&&m.expired)return'<span class="chip">Bản thu đã hết hạn 7 ngày</span>';
   return a&&!url?'<span class="chip good">Đã thu âm</span>':''}
 const RUB=[['pron','Phát âm'],['vocab','Sử dụng từ vựng'],['answer','Trả lời câu hỏi']],RLV=[['A','Xuất sắc'],['B','Tốt'],['C','Đạt'],['D','Cần cải thiện']];
+/* v98: thang chấm theo khóa – IELTS (band 1–9, 4 tiêu chí), TOEIC Speaking (mức 1–8), giao tiếp (phát âm A–D + điểm /10) */
+const schemeOf=g=>{g=Number(g);return g===9?'ielts':(g===13||g===14)?'toeic':g===3?'com':'std'};
+const SCN={ielts:'IELTS Speaking',toeic:'TOEIC Speaking',com:'Giao tiếp',std:''};
+const BANDV=Array.from({length:17},(_,i)=>String(1+i/2)),TENV=Array.from({length:21},(_,i)=>String(i/2));
+const TLV={8:['190–200','Rất tốt: nói rõ ràng, tự nhiên, mạch lạc, hầu như không có lỗi ảnh hưởng đến ý.'],7:['160–180','Tốt: ý rõ, lỗi nhỏ về phát âm/ngữ pháp không gây hiểu nhầm.'],6:['130–150','Khá: truyền đạt được ý chính nhưng còn lỗi và chưa thật mạch lạc.'],5:['110–120','Trung bình: ý còn rời rạc, phát âm/ngữ pháp làm người nghe hơi khó theo.'],4:['80–100','Cơ bản: nói được câu đơn giản, cần người nghe cố gắng hiểu.'],3:['60–70','Dưới mức 4: còn nhiều ngập ngừng, ý chưa đủ.'],2:['40–50','Rất hạn chế: nói được từ/cụm ngắn.'],1:['0–30','Gần như chưa trả lời được.']};
+const RKL={pron:'Phát âm',vocab:'Sử dụng từ vựng',answer:'Trả lời câu hỏi',cpr:'Phát âm',cs:'Điểm',fc:'Fluency & Coherence',lr:'Lexical Resource',gra:'Grammar',pr:'Pronunciation',lv:'Mức'};
+const RKO=['pron','vocab','answer','cpr','cs','fc','lr','gra','pr','lv'];
+const rbTier=(k,v)=>{const n=parseFloat(v);if('ABCD'.includes(v)&&isNaN(n))return v;if(k==='lv')return n>=7?'A':n>=5?'B':n>=4?'C':'D';if(k==='cs')return n>=8?'A':n>=6.5?'B':n>=5?'C':'D';return n>=7?'A':n>=5.5?'B':n>=4.5?'C':'D'};
+const rbTxt=(k,v)=>k==='lv'?'Mức '+v+' · '+((TLV[v]||['?'])[0])+' điểm':k==='cs'?v+'/10':(k==='pron'||k==='vocab'||k==='answer'||k==='cpr')?l2(v):v;
+function rbChips(r){r=r||{};let h=RKO.filter(k=>r[k]).map(k=>`<span class="rbchip lv-${rbTier(k,r[k])}">${RKL[k]}: <b>${esc(rbTxt(k,r[k]))}</b></span>`).join('');
+  if(['fc','lr','gra','pr'].every(k=>r[k])){const o=Math.round(['fc','lr','gra','pr'].reduce((x,k)=>x+parseFloat(r[k]),0)/4*2)/2;h+=`<span class="rbchip lv-${rbTier('fc',String(o))}">Overall: <b>${o}</b></span>`}return h}
 const hasFb=m=>!!(m&&(m.comment||(m.ann&&m.ann.length)||(m.rubric&&Object.keys(m.rubric).length)));
 const fbKey=m=>JSON.stringify([m.rubric||{},m.comment||'',(m.ann||[]).length]);
-function tcmHtml(m){if(!hasFb(m))return'';const r=m.rubric||{};const ch=RUB.filter(([k])=>r[k]).map(([k,n])=>`<span class="rbchip lv-${r[k]}">${n}: <b>${RLV.find(l=>l[0]===r[k])[1]}</b></span>`).join('');
+function tcmHtml(m){if(!hasFb(m))return'';const r=m.rubric||{};const ch=rbChips(r);
   return`<div class="tcm"><b>💬 Nhận xét của giáo viên</b>${ch?`<div class="rbrow">${ch}</div>`:''}${m.comment?`<p>${esc(m.comment)}</p>`:''}${(m.ann&&m.ann.length&&m.annTr)?`<div class="small" style="margin-top:8px"><b>📝 Bài nói của bạn, thầy đã đánh dấu và sửa</b> <span class="muted">(chữ gạch đỏ là chưa đúng, chữ xanh là cách nói đúng)</span></div>${annPassage(m.annTr,m.ann,false)}`:''}<span class="muted small">${fmtT(m.commentAt)}${m.by?' · '+esc(m.by):''}</span></div>`}
 function recComment(k){const m=S.recs[k];if(!hasFb(m))return'';const eid=k.split(':')[0];const n=X&&X.E&&X.E.id===eid?X.E.items.filter(it=>it.t==='rec').length:1;return n>3?'<div class="rbrow"><span class="rbchip lv-B">💬 Đã có nhận xét · xem ở đầu bài</span></div>':tcmHtml(m)}
 function recSummary(E){const ks=Object.keys(S.recs||{}).filter(k=>k.startsWith(E.id+':')&&hasFb(S.recs[k]));if(!ks.length)return'';
@@ -901,7 +922,7 @@ function asPick(cls){const tg=S.cfg.taught||{},used=new Set();(S.cfg.assignments
   return Ls.map(({L,es})=>`<details class="asl"><summary><input type="checkbox" data-asall="${L.id}" aria-label="Chọn cả ${esc(L.label)}"> <b>${esc(L.label)}</b> <span class="small muted">${es.length} phần · bấm để mở từng phần</span> <a class="small" href="#lesson-${L.id}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="margin-left:6px;color:var(--primary-deep);font-weight:700">👁 Xem bài</a></summary><div class="checks">${es.map(E=>`<label><input type="checkbox" name="as-e" value="${E.id}" data-l="${L.id}">${esc(E.title)} <a class="small" href="#ex-${E.id}" target="_blank" rel="noopener" title="Xem trước phần này (mở tab mới)" style="margin-left:4px;color:var(--primary-deep)">👁</a></label>`).join('')}</div></details>`).join('')}
 function asQuick(){const kw=['Vocabulary','Grammar','Listening','Pronunciation','Speaking','Reading','Writing','Practical','Unit test','Review'];const all=S.lessons.flatMap(L=>L.exercises.map(E=>E.title));const ks=kw.filter(k=>all.some(t=>t.toLowerCase().includes(k.toLowerCase())));return ks.length?`<div class="row" style="margin:4px 0 8px;gap:6px"><span class="small muted">Chọn nhanh:</span>${ks.map(k=>`<button type="button" class="btn ghost sm" data-qp="${esc(k)}">${esc(k)}</button>`).join('')}<button type="button" class="btn ghost sm" data-qp="">Bỏ chọn hết</button></div>`:''}
 function asRecount(){const n=document.querySelectorAll('input[name=as-e]:checked').length;const c=document.getElementById('as-count');if(c)c.textContent=n?'Đã chọn '+n+' phần.':'Chưa chọn phần nào.';document.querySelectorAll('input[data-asall]').forEach(a=>{const bs=[...document.querySelectorAll('input[name=as-e][data-l="'+a.dataset.asall+'"]')];a.checked=bs.length&&bs.every(b=>b.checked);a.indeterminate=!a.checked&&bs.some(b=>b.checked)})}
-function asRow(a){const st=Object.values(S.all).filter(p=>!a.cls||p.cls===a.cls);const pr=st.length?st.reduce((x,p)=>x+assignStat(p,a).pct,0)/st.length:0;const h=a.ex&&a.ex.length?'#ex-'+a.ex[0]:((a.lessons||[])[0]?'#lesson-'+a.lessons[0]:'');return`<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="row"><b>${h?`<a href="${esc(h)}" title="Mở thẳng bài học" style="color:inherit;text-decoration:underline dotted">${esc(a.title)}</a>`:esc(a.title)}</b><span class="sp"></span><button class="btn danger sm" data-delas="${esc(a.id)}">Xóa</button></div><div class="small muted">${a.cls?'Lớp '+esc(a.cls):'Tất cả lớp'}${a.due?' · hạn '+fmtD(a.due):''} · ${a.ex&&a.ex.length?a.ex.length+' phần':(a.lessons||[]).length+' bài'} · ${st.length} học sinh</div><div class="bar" style="margin-top:6px"><i style="width:${pr*100}%"></i></div></div>`}
+function asRow(a){const st=Object.values(S.all).filter(p=>!a.cls||p.cls===a.cls);const pr=st.length?st.reduce((x,p)=>x+assignStat(p,a).pct,0)/st.length:0;const h=a.ex&&a.ex.length?'#ex-'+a.ex[0]:((a.lessons||[])[0]?'#lesson-'+a.lessons[0]:'');return`<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="row"><b>${h?`<a href="${esc(h)}" title="Mở thẳng bài học" style="color:inherit;text-decoration:underline dotted">${esc(a.title)}</a>`:esc(a.title)}</b><span class="sp"></span><button class="btn sm" data-tk="shareas|${esc(a.id)}">📤 Gửi Zalo</button><button class="btn danger sm" data-delas="${esc(a.id)}">Xóa</button></div><div class="small muted">${a.cls?'Lớp '+esc(a.cls):'Tất cả lớp'}${a.due?' · hạn '+fmtD(a.due):''} · ${a.ex&&a.ex.length?a.ex.length+' phần':(a.lessons||[]).length+' bài'} · ${st.length} học sinh</div><div class="bar" style="margin-top:6px"><i style="width:${pr*100}%"></i></div></div>`}
 function assignView(){const cl=S.cfg.classes||[],all_=S.cfg.assignments||[],td_=today(),as=all_.filter(a=>!a.due||String(a.due)>=td_),hid_=all_.length-as.length;
   return`<div class="wrap" style="padding-block:28px"><div class="eyebrow">Giao bài</div><h1 style="font-size:clamp(2rem,5vw,2.8rem)">Bài tập &amp; thông báo</h1>
   ${typeof taskAssignCard==='function'?taskAssignCard():''}
@@ -993,9 +1014,9 @@ document.addEventListener('click',async e=>{
   if(D.recplay!==undefined){const i=+D.recplay,k=X.E.id+':'+i;t.disabled=true;audioUrl(S.uid,X.E.id,i).then(u=>{REC[k]=u;refreshItem(i)}).catch(er=>{toast(er.message);t.disabled=false});return}
   if(D.vplay){const[who,eid,i]=D.vplay.split('|');const k=who+'|'+eid+'|'+i;t.disabled=true;(VA[k]?Promise.resolve(VA[k]):audioUrl(who,eid,i)).then(u=>{VA[k]=u;t.insertAdjacentHTML('afterend',`<audio controls autoplay src="${u}" style="margin-left:8px"></audio>`);t.remove()}).catch(er=>{toast(er.message);t.disabled=false});return}
   if(t&&t.classList&&t.classList.contains('annx')){t.closest('.annm').classList.toggle('off');return}
-  if(D.vuse){const d=(S.vdraft||{})[D.vuse];if(!d)return;const rb=d.rubric||{};Object.keys(rb).forEach(k=>{const el=document.querySelector('input[data-rb="'+D.vuse+'"][data-rk="'+k+'"][value="'+rb[k]+'"]');if(el)el.checked=true});
+  if(D.vuse){const d=(S.vdraft||{})[D.vuse];if(!d)return;const rb=d.rubric||{};Object.keys(rb).forEach(k=>{const el=document.querySelector('input[data-rb="'+D.vuse+'"][data-rk="'+k+'"][value="'+rb[k]+'"]');if(el)el.checked=true;const se=document.querySelector('select[data-rbs="'+D.vuse+'"][data-rk="'+k+'"]');if(se){se.value=rb[k];se.dispatchEvent(new Event('change',{bubbles:true}))}});
     const box=document.querySelector('[data-vc="'+D.vuse+'"]');if(box){const lines=[];if(d.summary)lines.push(d.summary);if(d.model)lines.push('Câu mẫu: '+d.model);box.value=lines.join('\n').slice(0,1000)}toast('Đã điền vào ô nhận xét. Kiểm tra rồi bấm Lưu nhận xét.');return}
-  if(D.vsave){const[who,eid,i]=D.vsave.split('|');const box=document.querySelector('[data-vc="'+D.vsave+'"]');const txt=box?box.value.trim():'';const rubric={};document.querySelectorAll('input[data-rb="'+D.vsave+'"]:checked').forEach(r=>{rubric[r.dataset.rk]=r.value});
+  if(D.vsave){const[who,eid,i]=D.vsave.split('|');const box=document.querySelector('[data-vc="'+D.vsave+'"]');const txt=box?box.value.trim():'';const rubric={};document.querySelectorAll('input[data-rb="'+D.vsave+'"]:checked').forEach(r=>{rubric[r.dataset.rk]=r.value});document.querySelectorAll('select[data-rbs="'+D.vsave+'"]').forEach(r=>{if(r.value)rubric[r.dataset.rk]=r.value});
     const ann=[];document.querySelectorAll('[data-annwrap="'+D.vsave+'"] .annm:not(.off)').forEach(el=>{const f=el.querySelector('.annf');ann.push({q:el.dataset.q,fix:(f?f.textContent:'').replace(/\s+/g,' ').trim(),note:el.dataset.note||''})});
     const tg=i==='*'?(S.vlist||[]).filter(x=>x.user===who&&x.key.startsWith(eid+':')&&!x.expired).map(x=>x.key.split(':')[1]):[i];if(!tg.length){toast('Không còn bản thu để nhận xét.');return}
     if(!txt&&!Object.keys(rubric).length&&i==='*'){toast('Hãy tick ít nhất một ô hoặc viết nhận xét.');return}
@@ -1017,7 +1038,7 @@ document.addEventListener('click',async e=>{
     const hit=it.words.find(x=>x===w||x===rv);const f=Array.isArray(X.ans[i])?X.ans[i].slice():[];
     if(hit&&!f.includes(hit)){f.push(hit);X.ans[i]=f;X.wsSel=null;toast('Tìm thấy: '+hit)}else X.wsSel={i,r,c};
     refreshItem(i);return}
-  if(D.grade){setGrade(+D.grade);X=null;S.tab='vocab';S.cls='';const cr=route();const h=S.isT?((cr==='t-assign'||cr==='lessons')?cr:'t-home'):'home';if(location.hash.slice(1)!==h)location.hash=h;render();scrollTo(0,0);return}
+  if(D.grade){setGrade(+D.grade);X=null;S.tab='vocab';S.cls='';const cr=route();const h=S.isT?((/^t-/.test(cr)||cr==='lessons')?cr:'t-home'):(cr||'home');if(location.hash.slice(1)!==h)location.hash=h;render();scrollTo(0,0);return}
   if(D.tab){S.tab=D.tab;render();return}
   if(D.tabx){S.tab='ex';return}
   if(D.go){location.hash=D.go;return}
@@ -1129,6 +1150,8 @@ init();
 <script src="xtra.js"></script>
 <script src="push.js"></script>
 <script src="tasks.js"></script>
+<script src="camp-art.js"></script>
+<script src="camp.js"></script>
 <script src="chat.js"></script>
 <script src="extras.js"></script>
 <script src="mascot.js"></script>
