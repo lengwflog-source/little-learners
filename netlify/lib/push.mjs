@@ -70,24 +70,31 @@ async function sendOne(st, k, username, s, payload) {
   d.msgs = [...(d.msgs || []), { t: Date.now(), ...payload }].slice(-5);
   await st.setJSON("h:" + h, d);
   const aud = new URL(ep).origin;
-  const r = await fetch(ep, { method: "POST", headers: { Authorization: "vapid t=" + jwtFor(k, aud) + ", k=" + k.pub, TTL: "86400", Urgency: "high", "Content-Length": "0" } });
-  return r.status;
+  const r = await fetch(ep, { method: "POST", headers: { Authorization: "vapid t=" + jwtFor(k, aud) + ", k=" + k.pub, TTL: "86400", Urgency: "high" } });
+  let text = ""; if (!r.ok) { try { text = (await r.text()).slice(0, 200); } catch {} console.error("push fail", r.status, text); }
+  return { code: r.status, text };
 }
 
-/** Gửi thông báo cho danh sách tên đăng nhập. Không bao giờ ném lỗi. */
+/** Gửi thông báo cho danh sách tên đăng nhập. Không bao giờ ném lỗi. Trả về kết quả từng thiết bị. */
 export async function pushTo(usernames, payload) {
+  const out = [];
   try {
     const names = [...new Set((usernames || []).filter(Boolean))];
-    if (!names.length) return;
+    if (!names.length) return out;
     const st = S(), k = await vapid();
     await Promise.all(names.map(async (u) => {
       const doc = await st.get("u:" + u, { type: "json" });
       if (!doc || !doc.subs || !doc.subs.length) return;
       const dead = [];
       await Promise.all(doc.subs.map(async (s) => {
-        try { const code = await sendOne(st, k, u, s, payload); if (code === 404 || code === 410) dead.push(s.h); } catch {}
+        try {
+          const r = await sendOne(st, k, u, s, payload);
+          out.push({ u, code: r.code, text: r.text });
+          if (r.code === 404 || r.code === 410) dead.push(s.h);
+        } catch (e) { out.push({ u, code: 0, text: String(e && e.message || e).slice(0, 160) }); }
       }));
       if (dead.length) { doc.subs = doc.subs.filter((x) => !dead.includes(x.h)); await st.setJSON("u:" + u, doc); }
     }));
-  } catch (e) { console.error("push", e && e.message); }
+  } catch (e) { console.error("push", e && e.message); out.push({ u: "", code: 0, text: String(e && e.message || e).slice(0, 160) }); }
+  return out;
 }

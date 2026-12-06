@@ -445,6 +445,10 @@ async function route(req) {
   const teacher = user.role === "teacher", ta = user.role === "ta", staff = teacher || ta;
   if (a === "push" && b === "key" && m === "GET") return J(200, { key: await vapidPublic(), on: await pushHas(user.username) });
   if (a === "push" && b === "sub" && m === "POST") { try { await pushSub(user.username, body.sub); } catch (e) { return fail(400, e.message); } return J(200, { ok: true }); }
+  if (a === "push" && b === "test" && m === "POST") {
+    const res = await pushTo([user.username], { title: "🔔 Thông báo thử", body: "Nếu thầy/cô thấy dòng này là thông báo đã hoạt động.", url: "/" });
+    return J(200, { res, subs: await pushHas(user.username) });
+  }
   if (a === "push" && b === "unsub" && m === "POST") { await pushUnsub(user.username, String(body.endpoint || "")); return J(200, { ok: true }); }
 
   if (a === "me" && m === "GET") {
