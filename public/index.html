@@ -500,7 +500,7 @@ function render(){
     else body=S.isT?teacherHome():homeView();
   }
   const keepY=scrollY;
-  $('#app').innerHTML=hdr()+(S.fail&&S.ready?`<div class="wrap"><div class="banner err">${esc(S.fail)}</div></div>`:'')+(!S.isT&&r==='home'&&unseen()?`<div class="wrap"><div class="banner">💬 Thầy/cô vừa nhận xét ${unseen()} bản thu âm của bạn. <a href="#voice"><b>Xem ngay</b></a></div></div>`:'')+((r==='home'||r==='t-home')&&S.user&&typeof pushCard==='function'?pushCard():'')+body+`<footer><div class="wrap">MR.LONG's ENGLISH HOUSE${S.user?' · '+(S.grade===6?'Tiếng Anh 6 · Học kì 1':(GS[S.grade]||'')):''}<div class="ct"><a href="#" data-act="contact">📞 Liên hệ · Zalo / SĐT</a></div></div></footer>`;
+  $('#app').innerHTML=hdr()+(S.fail&&S.ready?`<div class="wrap"><div class="banner err">${esc(S.fail)}</div></div>`:'')+(!S.isT&&r==='home'&&unseen()?`<div class="wrap"><div class="banner">💬 Thầy/cô vừa nhận xét ${unseen()} bản thu âm của bạn. <a href="#voice"><b>Xem ngay</b></a></div></div>`:'')+((r==='home'||r==='t-home')&&S.user&&typeof pushCard==='function'?pushCard():'')+(r==='home'&&!S.isT&&S.user&&typeof taskCard==='function'?taskCard():'')+body+`<footer><div class="wrap">MR.LONG's ENGLISH HOUSE${S.user?' · '+(S.grade===6?'Tiếng Anh 6 · Học kì 1':(GS[S.grade]||'')):''}<div class="ct"><a href="#" data-act="contact">📞 Liên hệ · Zalo / SĐT</a></div></div></footer>`;
   if(r.startsWith('ex-')===false)scrollTo(0,keepY);
 }
 
@@ -590,7 +590,8 @@ function teacherVoiceView(){
     ${groups.map(([eid,xs])=>{xs.sort((a,b)=>Number(a.key.split(':')[1])-Number(b.key.split(':')[1]));const live=xs.filter(x=>!x.expired);const gid=p.user+'|'+eid+'|*';
       const rows=xs.map(x=>{const idx=x.key.split(':')[1],id=p.user+'|'+eid+'|'+idx,fb=hasFb(x);
         const ch=fb?RUB.filter(([k])=>(x.rubric||{})[k]).map(([k,n])=>`<span class="rbchip lv-${x.rubric[k]}">${n}: ${l2(x.rubric[k])}</span>`).join(''):'';
-        return`<div class="vr2"><div class="vr2h"><div class="vr2t"><b>${esc(x.label||'(bản thu)')}</b><span class="muted small">${fmtT(x.t)}</span></div>${x.expired?'<span class="chip">Đã hết hạn</span>':`<span class="chip">còn ${daysLeft(x)}</span>`}${x.expired?'':`<button class="btn sm" data-vplay="${esc(id)}">▶ Nghe</button>`}</div>
+        return`<div class="vr2"><div class="vr2h"><div class="vr2t"><b>${esc(x.label||'(bản thu)')}</b>${x.task?' <span class="chip sky">📌 Bài giao</span>':''}<span class="muted small">${fmtT(x.t)}</span></div>${x.expired?'<span class="chip">Đã hết hạn</span>':`<span class="chip">còn ${daysLeft(x)}</span>`}${x.expired?'':`<button class="btn sm" data-vplay="${esc(id)}">▶ Nghe</button>`}</div>
+        ${typeof recImgsHtml==='function'?recImgsHtml(p.user,eid,idx,x):''}
         ${x.expired?(fb?tcmHtml(x):''):`<details class="vfb" data-vo="r:${esc(id)}" ${vo('r:'+id,false)?'open':''}><summary>${fb?'<span class="chip good">✓ Đã nhận xét</span> '+ch+(x.comment?' <span class="muted small">'+esc(x.comment.slice(0,60))+(x.comment.length>60?'…':'')+'</span>':''):'<span class="chip warn">✍ Nhận xét</span>'+(x.draft&&x.draft.status==='done'?' <span class="chip sky">🤖 Có đề xuất AI</span>':x.draft&&x.draft.status==='pending'?' <span class="chip">🤖 AI đang soạn…</span>':'')}</summary>${fbForm(id,x,false)}${S.isTA?'':`<div class="row" style="margin-top:6px"><span class="sp"></span><button class="btn ghost sm" data-vdel="${esc(id)}">Xóa bản thu</button></div>`}</details>`}</div>`}).join('');
       return`<div class="vgrp"><div class="vgh"><b>${esc(exTitleOf(eid))}</b>${live.length>1?`<details class="vfb vall" data-vo="g:${esc(gid)}" ${vo('g:'+gid,false)?'open':''}><summary><span class="chip sky">✍ Nhận xét cả bài (${live.length} bản thu)</span></summary>${fbForm(gid,{},true)}</details>`:''}</div>${rows}</div>`}).join('')}</details>`};
   return`<div class="wrap" style="padding-block:28px"><h1 style="font-size:clamp(2rem,5vw,2.8rem)">Bản thu âm của học sinh</h1><p class="muted">Bản thu tự xóa sau 7 ngày. Nhận xét bạn viết (và các ô tick) sẽ hiện cho học sinh đọc, có chuông báo, và được giữ lâu hơn bản thu.</p>
@@ -903,6 +904,7 @@ function asRecount(){const n=document.querySelectorAll('input[name=as-e]:checked
 function asRow(a){const st=Object.values(S.all).filter(p=>!a.cls||p.cls===a.cls);const pr=st.length?st.reduce((x,p)=>x+assignStat(p,a).pct,0)/st.length:0;const h=a.ex&&a.ex.length?'#ex-'+a.ex[0]:((a.lessons||[])[0]?'#lesson-'+a.lessons[0]:'');return`<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="row"><b>${h?`<a href="${esc(h)}" title="Mở thẳng bài học" style="color:inherit;text-decoration:underline dotted">${esc(a.title)}</a>`:esc(a.title)}</b><span class="sp"></span><button class="btn danger sm" data-delas="${esc(a.id)}">Xóa</button></div><div class="small muted">${a.cls?'Lớp '+esc(a.cls):'Tất cả lớp'}${a.due?' · hạn '+fmtD(a.due):''} · ${a.ex&&a.ex.length?a.ex.length+' phần':(a.lessons||[]).length+' bài'} · ${st.length} học sinh</div><div class="bar" style="margin-top:6px"><i style="width:${pr*100}%"></i></div></div>`}
 function assignView(){const cl=S.cfg.classes||[],all_=S.cfg.assignments||[],td_=today(),as=all_.filter(a=>!a.due||String(a.due)>=td_),hid_=all_.length-as.length;
   return`<div class="wrap" style="padding-block:28px"><div class="eyebrow">Giao bài</div><h1 style="font-size:clamp(2rem,5vw,2.8rem)">Bài tập &amp; thông báo</h1>
+  ${typeof taskAssignCard==='function'?taskAssignCard():''}
   <div class="grid g2" style="margin-top:20px;align-items:start">
   <div class="card"><h3 style="margin-bottom:14px">Giao bài mới</h3><div class="field"><label for="as-t">Tiêu đề</label><input id="as-t" placeholder="Ôn tập Unit 4"></div>
    <div class="field"><label>Chọn phần bài tập (tích từng mục, hoặc tích cả Unit)</label>${asQuick()}<div class="aspick">${asPick(S.isTA?((S.cfg.classes||[])[0]||''):'')}</div><div class="small muted" id="as-count">Chưa chọn phần nào.</div></div>
@@ -1126,6 +1128,7 @@ init();
 <script src="ew.js"></script>
 <script src="xtra.js"></script>
 <script src="push.js"></script>
+<script src="tasks.js"></script>
 <script src="chat.js"></script>
 <script src="extras.js"></script>
 <script src="mascot.js"></script>

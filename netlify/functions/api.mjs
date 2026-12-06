@@ -140,7 +140,7 @@ async function freeUsername(name) {
 const PW_ALPHA = "abcdefghjkmnpqrstuvwxyz23456789";
 const genPw = () => Array.from({ length: 6 }, () => PW_ALPHA[crypto.randomInt(PW_ALPHA.length)]).join("");
 
-const DEFAULT_CFG = { classes: [], assignments: [], announcement: "", checkin: null, ciByCls: {}, mascotOff: false, lockOff: false };
+const DEFAULT_CFG = { classes: [], assignments: [], tasks: [], announcement: "", checkin: null, ciByCls: {}, mascotOff: false, lockOff: false };
 async function getCfg() {
   const c = (await DB.config().get("main", { type: "json" })) || {};
   return { ...DEFAULT_CFG, ...c };
@@ -160,11 +160,16 @@ function cfgFor(cfg, user) {
   if (user.role === "teacher") return cfg;
   if (user.role === "ta") {
     const mine = user.classes || [];
-    return { classes: mine, assignments: cfg.assignments.filter((a) => a.cls && mine.includes(a.cls)), announcement: cfg.announcement, mascotOff: !!cfg.mascotOff, lockOff: !!cfg.lockOff, taught: cfg.taught || {}, checkin: null, ciByCls: Object.fromEntries(Object.entries(cfg.ciByCls || {}).filter(([c]) => mine.includes(c))) };
+    return { classes: mine, assignments: cfg.assignments.filter((a) => a.cls && mine.includes(a.cls)), tasks: (cfg.tasks || []).filter((a) => a.cls && mine.includes(a.cls)), announcement: cfg.announcement, mascotOff: !!cfg.mascotOff, lockOff: !!cfg.lockOff, taught: cfg.taught || {}, checkin: null, ciByCls: Object.fromEntries(Object.entries(cfg.ciByCls || {}).filter(([c]) => mine.includes(c))) };
   }
   const open = (cfg.checkin && cfg.checkin.date === td) || (user.cls && cfg.ciByCls && cfg.ciByCls[user.cls] && cfg.ciByCls[user.cls].date === td);
-  return { classes: cfg.classes, assignments: cfg.assignments, announcement: cfg.announcement, mascotOff: !!cfg.mascotOff, lockOff: !!cfg.lockOff, taught: cfg.taught || {}, checkin: open ? { date: td } : null, ciByCls: {} };
+  return { classes: cfg.classes, assignments: cfg.assignments, tasks: (cfg.tasks || []).filter((a) => !a.cls || a.cls === user.cls), announcement: cfg.announcement, mascotOff: !!cfg.mascotOff, lockOff: !!cfg.lockOff, taught: cfg.taught || {}, checkin: open ? { date: td } : null, ciByCls: {} };
 }
+const cleanTask = (a) => ({
+  id: str(a.id, 30) || Date.now().toString(36), kind: a.kind === "write" ? "write" : "rec", title: str(a.title, 120),
+  prompt: String(a.prompt || "").replace(/\r/g, "").trim().slice(0, 1200), cls: str(a.cls, 20), due: isDate(a.due) ? a.due : "", img: 0,
+});
+const imgOk = (v) => typeof v === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 450000;
 const cleanAssign = (a) => ({
   id: str(a.id, 30) || Date.now().toString(36), title: str(a.title, 120), cls: str(a.cls, 20), due: isDate(a.due) ? a.due : "",
   lessons: (Array.isArray(a.lessons) ? a.lessons : []).map((x) => str(x, 30)).filter(Boolean).slice(0, 40),
@@ -179,6 +184,18 @@ function applyCfgOp(cfg, user, b) {
     if (!a.title) throw new Error("Nhập tiêu đề bài giao.");
     if (!teacher && !taOk(user, a.cls)) throw new Error("Trợ giảng chỉ giao bài cho lớp mình phụ trách.");
     cfg.assignments = [...cfg.assignments.filter((x) => x.id !== a.id), a].slice(-100);
+  } else if (op === "addtask") {
+    const a = cleanTask(b.a || {});
+    a.at = Date.now();
+    if (!a.title) throw new Error("Nhập tiêu đề bài giao.");
+    if (!teacher && !taOk(user, a.cls)) throw new Error("Trợ giảng chỉ giao bài cho lớp mình phụ trách.");
+    const old = (cfg.tasks || []).find((x) => x.id === a.id);
+    if (old && old.img) a.img = 1;
+    cfg.tasks = [...(cfg.tasks || []).filter((x) => x.id !== a.id), a].slice(-100);
+  } else if (op === "deltask") {
+    const a = (cfg.tasks || []).find((x) => x.id === str(b.id, 30));
+    if (a && !teacher && !taOk(user, a.cls)) throw new Error("Bạn không có quyền xóa bài giao này.");
+    cfg.tasks = (cfg.tasks || []).filter((x) => x.id !== str(b.id, 30));
   } else if (op === "delas") {
     const a = cfg.assignments.find((x) => x.id === str(b.id, 30));
     if (a && !teacher && !taOk(user, a.cls)) throw new Error("Bạn không có quyền xóa bài giao này.");
@@ -443,6 +460,7 @@ async function route(req) {
   const user = await auth(req);
   if (!user) return fail(401, "Phiên đăng nhập đã hết hạn.");
   const teacher = user.role === "teacher", ta = user.role === "ta", staff = teacher || ta;
+  if (a === "task" && b === "img" && m === "GET") { const v = await store("taskimg").get(str(c, 30), { type: "text" }); return J(200, { img: v || "" }); }
   if (a === "push" && b === "key" && m === "GET") return J(200, { key: await vapidPublic(), on: await pushHas(user.username) });
   if (a === "push" && b === "sub" && m === "POST") { try { await pushSub(user.username, body.sub); } catch (e) { return fail(400, e.message); } return J(200, { ok: true }); }
   if (a === "push" && b === "test" && m === "POST") {
@@ -545,7 +563,7 @@ async function route(req) {
       const th = await load(user.username);
       if (th.filter((t) => Date.now() - t.t < 24 * 3600 * 1000).length >= 20) return fail(429, "Hôm nay bạn đã hỏi nhiều rồi, mai hỏi tiếp nhé!");
       let ans;
-      try { ans = await askClaudeQA(q, cleanMsg(body.ctx, 160)); }
+      try { ans = await askClaudeQA(q, cleanMsg(body.ctx, 160), cleanMsg(body.page, 3500)); }
       catch (e) { return fail(503, e.message === "NO_KEY" ? "Baby Dragon chưa được cài khóa AI, bạn hãy hỏi thầy trực tiếp nhé." : "Baby Dragon đang bận, bạn thử lại sau ít phút nhé. (mã lỗi: " + String(e.message).replace(/sk-[A-Za-z0-9_-]+/g, "").slice(0, 90) + ")"); }
       const t = { id: Date.now().toString(36) + crypto.randomBytes(2).toString("hex"), t: Date.now(), q, ctx: cleanMsg(body.ctx, 160), rate: 0, st: "ai", msgs: [{ r: "ai", x: ans.text, t: Date.now() }] };
       th.push(t);
@@ -651,7 +669,9 @@ async function route(req) {
     if (staff) return fail(403, "Chỉ học sinh mới gửi bản thu.");
     const exId = c, idx = parts[3];
     if (!isEx(exId) || !isIdx(idx)) return fail(400, "Bài không hợp lệ.");
-    if (exId === "xtra" && !["3", "9", "13", "14"].includes(String(user.grade || ""))) return fail(403, "Mục nộp ghi âm dành cho lớp A1, TOEIC và IELTS.");
+    const taskId = str(req.headers.get("x-task") || "", 30);
+    const tk = taskId ? ((await getCfg()).tasks || []).find((t) => t.id === taskId && t.kind === "rec" && (!t.cls || t.cls === user.cls)) : null;
+    if (exId === "xtra" && !tk && !["3", "9", "13", "14"].includes(String(user.grade || ""))) return fail(403, "Mục nộp ghi âm dành cho lớp A1, TOEIC và IELTS.");
     const buf = Buffer.from(await req.arrayBuffer());
     if (!buf.length) return fail(400, "Bản thu rỗng.");
     if (buf.length > MAX_AUDIO) return fail(413, "Bản thu quá dài. Hãy thu ngắn hơn rồi thử lại.");
@@ -666,7 +686,7 @@ async function route(req) {
     let tr = "", tgt = ""; try { tr = decodeURIComponent(req.headers.get("x-transcript") || ""); tgt = decodeURIComponent(req.headers.get("x-target") || ""); } catch {}
     tr = str(tr.replace(/\s+/g, " "), 900); tgt = str(tgt.replace(/\s+/g, " "), 400);
     const words = (tr.match(/[A-Za-z0-9'’-]+/g) || []).length;
-    meta[key] = { t: now, exp: now + REC_MS, mime, size: buf.length, label: str(label, 200), comment: "", commentAt: 0, seen: true, tr, tgt, secs: Math.min(120, Math.max(0, Number(req.headers.get("x-secs")) || 0)) };
+    meta[key] = { t: now, exp: now + REC_MS, mime, size: buf.length, label: str(label, 200), comment: "", commentAt: 0, seen: true, tr, tgt, secs: Math.min(120, Math.max(0, Number(req.headers.get("x-secs")) || 0)), task: tk ? tk.id : "", imgs: 0 };
     if ((words >= 2 || process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY) && process.env.ANTHROPIC_API_KEY) meta[key].draft = { status: "pending", at: now };
     await DB.recmeta().setJSON(user.username, meta);
     if (meta[key].draft) {
@@ -693,6 +713,26 @@ async function route(req) {
       await DB.recmeta().setJSON(user.username, meta);
     }
     return J(200, { ok: true });
+  }
+  if (a === "rec" && b === "img" && m === "PUT") {
+    const [, , exId, idx, k] = parts;
+    if (staff || !isEx(exId) || !isIdx(idx) || !/^[0-2]$/.test(String(k))) return fail(400, "Yêu cầu không hợp lệ.");
+    if (!imgOk(body.img)) return fail(400, "Ảnh không hợp lệ hoặc quá lớn.");
+    const meta = await DB.recmeta().get(user.username, { type: "json" }), key = exId + ":" + Number(idx);
+    if (!meta || !meta[key] || meta[key].expired) return fail(404, "Không tìm thấy bản thu.");
+    await store("recimg").set(user.username + "|" + key + "|" + k, body.img);
+    meta[key].imgs = Math.max(meta[key].imgs || 0, Number(k) + 1);
+    await DB.recmeta().setJSON(user.username, meta);
+    return J(200, { ok: true, imgs: meta[key].imgs });
+  }
+  if (a === "rec" && b === "img" && m === "GET") {
+    const [, , who, exId, idx, k] = parts;
+    if (!isUser(who) || !isEx(exId) || !isIdx(idx) || !/^[0-2]$/.test(String(k))) return fail(400, "Yêu cầu không hợp lệ.");
+    if (!staff && who !== user.username) return fail(403, "Bạn không có quyền xem ảnh này.");
+    if (ta) { const su = await DB.users().get(who, { type: "json" }); if (!su || !taOk(user, su.cls)) return fail(403, "Bạn không có quyền xem ảnh này."); }
+    const meta = await DB.recmeta().get(who, { type: "json" }), key = exId + ":" + Number(idx);
+    if (!meta || !meta[key] || meta[key].expired) return J(200, { img: "" });
+    return J(200, { img: (await store("recimg").get(who + "|" + key + "|" + k, { type: "text" })) || "" });
   }
   if (a === "recfile" && m === "GET") {
     const [, who, exId, idx] = parts;
@@ -786,7 +826,7 @@ async function route(req) {
     const key = exId + ":" + idx, old = doc[key];
     const IMG = store("ewimg");
     const imgOk = typeof body.img === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(body.img) && body.img.length <= 450000;
-    doc[key] = { text, wc, title: str(body.title, 120), t: Date.now(), n: ((old && old.n) || 0) + 1, draft: { status: "pending", at: Date.now() } };
+    doc[key] = { text, wc, title: str(body.title, 120), task: str(body.task, 30), t: Date.now(), n: ((old && old.n) || 0) + 1, draft: { status: "pending", at: Date.now() } };
     if (imgOk) { doc[key].img = 1; await IMG.set(user.username + "|" + key, body.img); }
     else if (body.keepImg && old && old.img) doc[key].img = 1;
     await EW.setJSON(user.username, doc);
@@ -898,7 +938,19 @@ async function route(req) {
   if (a === "config" && m === "PUT") {
     let cfg;
     try { cfg = applyCfgOp(await getCfg(), user, body); } catch (e) { return fail(400, e.message); }
+    if (body.op === "addtask" && imgOk(body.img)) {
+      const tk = (cfg.tasks || []).find((x) => x.id === str(body.a && body.a.id, 30));
+      if (tk) { await store("taskimg").set(tk.id, body.img); tk.img = 1; }
+    }
+    if (body.op === "deltask") { try { await store("taskimg").delete(str(body.id, 30)); } catch {} }
     await DB.config().setJSON("main", cfg);
+    if (body.op === "addtask") {
+      const nt = (cfg.tasks || []).find((x) => x.id === str(body.a && body.a.id, 30));
+      if (nt) {
+        const stus = (await listAll(DB.users())).map((x) => x[1]).filter((u) => u && u.role === "student" && (!nt.cls || u.cls === nt.cls));
+        await notifyUsers(stus.map((u) => u.username), { title: nt.kind === "write" ? "✍️ Bài viết mới từ thầy" : "🎙️ Bài ghi âm mới từ thầy", body: nt.title, url: "/#home" });
+      }
+    }
     if (body.op === "addas") {
       const na = cfg.assignments[cfg.assignments.length - 1];
       if (na) {

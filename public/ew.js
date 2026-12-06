@@ -200,6 +200,7 @@ function ewHome() {
     l.filter(x => x.e.gradedAt && x.e.gradedAt >= x.e.t && !x.e.seen).forEach(x => { x.e.seen = true; API.call('PUT', 'ew/seen', { key: x.k }).catch(() => { }); });
   }
   return `<div class="wrap" style="padding-block:28px"><a href="#home" class="btn ghost sm" style="text-decoration:none">← Tổng quan</a><h1 style="font-size:clamp(2rem,5vw,2.8rem);margin-top:12px">✍️ EXTRA WRITING</h1>
+  ${S.ewTask&&typeof tkBanner==='function'?tkBanner(S.ewTask):''}
   <p class="muted">Bạn tự chọn đề tài: gõ <b>tiêu đề</b> và <b>nội dung</b>. Nên viết từ 150 từ. Nộp xong, thầy sẽ chấm và nhận xét tại đây.</p>
   <div class="card"><h4>Bài viết mới</h4>
    <input class="sel-in" style="width:100%;margin-bottom:8px;font-weight:700" data-ewmt maxlength="120" placeholder="Tiêu đề bài viết (Title)" value="${esc(draft.t)}">
@@ -222,8 +223,8 @@ async function ewMSubmit() {
   const used = Object.keys(S.ew || {}).filter(k => k.startsWith(EWX + ':')).map(k => +k.split(':')[1]);
   const idx = used.length ? Math.max(...used) + 1 : 0;
   try {
-    const r = await API.call('POST', 'ew/submit', { exId: EWX, idx, text: x, title: t.trim(), img: S.ewPend.home || undefined });
-    delete S.ewPend.home;
+    const r = await API.call('POST', 'ew/submit', { exId: EWX, idx, text: x, title: t.trim(), img: S.ewPend.home || undefined, task: S.ewTask || undefined });
+    delete S.ewPend.home; S.ewTask = '';
     S.ew[r.key || EWX + ':' + idx] = r.entry; S.ewDraft = null; S.ewmOpen = r.key || EWX + ':' + idx; toast('Đã nộp bài. Thầy sẽ chấm sớm nhé!'); render();
   } catch (e) { toast(e.message); }
 }

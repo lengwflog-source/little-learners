@@ -1,17 +1,19 @@
 /* Nộp ghi âm riêng (extra) cho A1 / IELTS / TOEIC: học viên tự thu và gửi thêm cho giáo viên.
    Dùng lại đường gửi bản thu có sẵn với mã bài "xtra". */
 var XG=['3','9','13','14'];
-function xtraOK(){return !S.isT&&S.user&&XG.includes(String((S.user&&S.user.grade)||S.grade))}
+function xtraOK(){return !S.isT&&S.user&&(XG.includes(String((S.user&&S.user.grade)||S.grade))||(S.cfg&&(S.cfg.tasks||[]).some(a=>a.kind==='rec')))}
 function XT_SR(){return !!(window.SpeechRecognition||window.webkitSpeechRecognition)}
-var XT={err:'',pend:false,rec:null,blob:null,url:'',tr:'',secs:0,busy:false,t0:0,title:'',msg:''};
+var XT={task:'',imgs:[],err:'',pend:false,rec:null,blob:null,url:'',tr:'',secs:0,busy:false,t0:0,title:'',msg:''};
 function xtraList(){return Object.keys(S.recs||{}).filter(k=>k.startsWith('xtra:')).sort((a,b)=>S.recs[b].t-S.recs[a].t)}
 function xtraView(){
   if(!xtraOK())return`<div class="wrap" style="padding-block:40px"><div class="card"><p class="muted">Mục này dành cho lớp A1, TOEIC và IELTS.</p></div></div>`;
   const ks=xtraList(),rec=!!XT.rec,has=!!XT.blob;
   return`<div class="wrap" style="padding-block:28px"><h1 style="font-size:clamp(2rem,5vw,2.8rem)">Nộp ghi âm</h1>
+  ${XT.task&&typeof tkBanner==='function'?tkBanner(XT.task):''}
   <p class="muted">Bạn muốn luyện nói thêm? Thu âm rồi gửi cho thầy. Thầy sẽ nghe và nhận xét. Bản thu được lưu 7 ngày rồi tự xóa.</p>
   <div class="card" style="max-width:640px"><label class="small" for="xt-title"><b>Chủ đề / bạn nói về gì?</b> <span class="muted">(ví dụ: Introduce myself, Describe my family…)</span></label>
   <input id="xt-title" class="txt" style="width:100%;margin:6px 0 12px" maxlength="120" value="${esc(XT.title)}" placeholder="Nhập chủ đề bài nói" ${XT.busy?'disabled':''}>
+  <div style="margin:0 0 12px"><label class="small"><b>📷 Ảnh đính kèm</b> <span class="muted">(tối đa 3 ảnh, không bắt buộc)</span></label><div style="margin-top:6px">${XT.imgs.map((d,i)=>`<span class="xtimg"><img src="${d}" alt=""><button type="button" data-xtimgx="${i}" aria-label="Bỏ ảnh">×</button></span>`).join('')}${XT.imgs.length<3?'<label class="btn ghost sm" style="cursor:pointer">+ Thêm ảnh<input type="file" accept="image/*" data-xtimg hidden></label>':''}</div></div>
   <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn ${rec?'rec-on':''}" data-xrec ${XT.busy?'disabled':''}>${rec?'■ Dừng thu':has?'● Thu lại':'● Bắt đầu thu âm'}</button>${has&&!rec?`<audio controls src="${XT.url}"></audio>`:''}</div>
   ${!XT_SR()?'<div class="banner" style="margin:12px 0 0">Máy hoặc trình duyệt này không chuyển được giọng nói thành chữ, nên thầy sẽ tự nghe và nhận xét. Muốn có gợi ý tự động, hãy thu bằng <b>Chrome trên máy tính hoặc điện thoại Android</b>.</div>':''}
   ${rec?'<p class="small muted" style="margin:8px 0 0">Đang thu… nói rõ và to. Tối đa 2 phút.</p>':''}
@@ -21,7 +23,7 @@ function xtraView(){
   ${XT.msg?`<p class="small" style="margin:10px 0 0">${esc(XT.msg)}</p>`:''}</div>
   <h2 style="margin:26px 0 10px;font-size:1.3rem">Các bản bạn đã gửi</h2>
   ${ks.length?ks.map(k=>{const m=S.recs[k],i=k.split(':')[1];return`<div class="card vcard ${hasFb(m)&&!m.seen?'new':''}"><div class="row"><div><b>${esc(m.label||'(không có chủ đề)')}</b><div class="muted small">${fmtT(m.t)}${m.secs?' · '+m.secs+' giây':''}</div></div><span class="sp"></span>${m.expired?'<span class="chip">Đã hết hạn</span>':`<span class="chip good">còn ${daysLeft(m)}</span>`}</div>
-   ${m.expired?'':`<div style="margin:10px 0"><button class="btn ghost sm" data-vplay="${S.uid}|xtra|${i}">▶ Nghe lại</button></div>`}
+   ${typeof recImgsHtml==='function'?recImgsHtml(S.uid,'xtra',i,m):''}${m.expired?'':`<div style="margin:10px 0"><button class="btn ghost sm" data-vplay="${S.uid}|xtra|${i}">▶ Nghe lại</button></div>`}
    ${hasFb(m)?tcmHtml(m):'<p class="muted small" style="margin:6px 0 0">Chưa có nhận xét. Thầy sẽ nghe và trả lời sớm.</p>'}</div>`}).join(''):'<div class="card"><p class="muted">Bạn chưa gửi bản thu nào.</p></div>'}</div>`}
 /* Nhận dạng giọng nói bền hơn: tự khởi động lại khi bị ngắt, chờ kết quả cuối cùng, ghi lại mã lỗi */
 function srStart(live){
@@ -55,12 +57,19 @@ async function xtraSend(){
   if(S.local){XT.msg='Chế độ thử: bản thu không được gửi.';render();return}
   let idx=0;xtraList().forEach(k=>{idx=Math.max(idx,+k.split(':')[1]+1)});if(idx>999)idx=0;
   XT.busy=true;XT.msg='';render();
-  try{const r=await fetch('/api/rec/audio/xtra/'+idx,{method:'PUT',headers:{authorization:'Bearer '+API.tok,'content-type':XT.blob.type||'audio/webm','x-label':encodeURIComponent(XT.title.slice(0,200)),'x-transcript':encodeURIComponent((XT.tr||'').slice(0,900)),'x-target':encodeURIComponent(''),'x-secs':String(XT.secs||0)},body:XT.blob});
+  try{const r=await fetch('/api/rec/audio/xtra/'+idx,{method:'PUT',headers:{authorization:'Bearer '+API.tok,'content-type':XT.blob.type||'audio/webm','x-task':XT.task||'','x-label':encodeURIComponent(XT.title.slice(0,200)),'x-transcript':encodeURIComponent((XT.tr||'').slice(0,900)),'x-target':encodeURIComponent(''),'x-secs':String(XT.secs||0)},body:XT.blob});
     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Lỗi '+r.status));
-    S.recs['xtra:'+idx]=j.meta;if(XT.url)URL.revokeObjectURL(XT.url);XT.blob=null;XT.url='';XT.tr='';XT.title='';XT.msg='✅ Đã gửi cho thầy. Cảm ơn bạn!'}
+    S.recs['xtra:'+idx]=j.meta;
+    if(XT.imgs.length){let n=0;for(let k=0;k<XT.imgs.length;k++){try{const ri=await API.call('PUT','rec/img/xtra/'+idx+'/'+k,{img:XT.imgs[k]});n=ri.imgs||n}catch(_){}}S.recs['xtra:'+idx].imgs=n;XT.msg=n<XT.imgs.length?'Đã gửi bản thu, nhưng có ảnh chưa gửi được.':''}
+    XT.imgs=[];XT.task='';if(XT.url)URL.revokeObjectURL(XT.url);XT.blob=null;XT.url='';XT.tr='';XT.title='';XT.msg=XT.msg||'✅ Đã gửi cho thầy. Cảm ơn bạn!'}
   catch(e){XT.msg='Chưa gửi được: '+e.message+'. Bấm Gửi để thử lại.'}
   XT.busy=false;render()}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-xrec],[data-xsend],[data-xdrop]');if(!t)return;e.preventDefault();
   if(t.hasAttribute('data-xrec')){const ti=document.getElementById('xt-title');if(ti)XT.title=ti.value;xtraToggle()}
   else if(t.hasAttribute('data-xsend'))xtraSend();
   else{if(XT.url)URL.revokeObjectURL(XT.url);XT.blob=null;XT.url='';XT.tr='';XT.msg='';render()}});
+
+document.addEventListener('change',async e=>{const t=e.target;if(!t.matches||!t.matches('input[data-xtimg]')||!t.files||!t.files[0])return;
+  const ti=document.getElementById('xt-title');if(ti)XT.title=ti.value;
+  try{XT.imgs.push(await tkShrink(t.files[0]));render()}catch(er){toast(er.message)}t.value=''});
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-xtimgx]');if(!t)return;e.preventDefault();const ti=document.getElementById('xt-title');if(ti)XT.title=ti.value;XT.imgs.splice(+t.dataset.xtimgx,1);render()});

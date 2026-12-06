@@ -8,6 +8,7 @@ const qaIelts=()=>{try{return Number(S.grade)===9}catch(e){return false}};
 const QV={lim:3,rec:null,text:'',interim:'',on:false,t0:0,secs:0,busy:false,tm:0};
 const QT={list:[],loaded:false,f:'wait',draft:{},busy:false};
 const qaCtx=()=>{try{return typeof X!=='undefined'&&X&&X.E&&route().startsWith('ex-')?((X.L?X.L.title+' · ':'')+exTitle(X.E)):''}catch(e){return''}};
+const qaPage=()=>{try{const root=document.querySelector('#app');if(!root)return'';const c=root.cloneNode(true);c.querySelectorAll('header,footer,script,style,svg,#qapanel,.qapanel,.qadg,.mascot,.bdw,.xtip,.tkzoom').forEach(n=>n.remove());c.querySelectorAll('p,div,li,h1,h2,h3,h4,h5,tr,section,label,br,summary').forEach(n=>n.append('\n'));return(c.textContent||'').replace(/[ \t\u00a0]+/g,' ').replace(/\s*\n\s*/g,'\n').replace(/\n{3,}/g,'\n\n').trim().slice(0,3500)}catch(e){return''}};
 const qaStars=n=>'★'.repeat(n)+'☆'.repeat(5-n);
 const qaTime=t=>{const d=new Date(t);return d.toLocaleString('vi-VN',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'})};
 const qaLeft=t=>{const h=Math.max(0,Math.ceil((t+48*3600*1000-Date.now())/3600000));return h>=1?'còn '+h+' giờ':'sắp xóa'};
@@ -98,7 +99,7 @@ async function qaAsk(){
   if(QA.busy)return;const ta=document.getElementById('qaq');if(!ta)return;const q=ta.value.trim();if(q.length<2)return;
   QA.busy=true;const btn=document.getElementById('qas');btn&&(btn.disabled=true);
   const tmp={id:'tmp',t:Date.now(),q,msgs:[],pend:true,rate:0,st:'ai'};QA.th.push(tmp);ta.value='';qaPaint(true);
-  try{const r=await API.call('POST','qa/ask',{q,ctx:qaCtx()});QA.th=QA.th.filter(x=>x!==tmp);QA.th.push(r.thread)}
+  try{const r=await API.call('POST','qa/ask',{q,ctx:qaCtx(),page:qaPage()});QA.th=QA.th.filter(x=>x!==tmp);QA.th.push(r.thread)}
   catch(e){QA.th=QA.th.filter(x=>x!==tmp);ta.value=q;toast(e.message||'Chưa gửi được, bạn thử lại nhé.')}
   QA.busy=false;btn&&(btn.disabled=false);qaPaint(true);
 }

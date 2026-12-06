@@ -95,7 +95,7 @@
   .top .brand{order:1;flex:1 1 auto!important;min-width:0}
   .top .who{order:2;margin-left:0!important;flex:none}
   .top .who .btn{padding:6px 10px!important;font-size:.82rem}
-  .top .wrap>.gdd,.top .wrap>.nav{order:3;flex:1 1 0!important;min-width:0}
+  .top .wrap>.gdd,.top .wrap>.nav{order:3;flex:1 1 calc(50% - 8px)!important;min-width:0}
   .top .wrap>.nav .gdd{width:100%}
   .top .wrap .gdd>summary{width:100%;justify-content:center;text-align:center;box-sizing:border-box}
   .top .brand b{font-size:1rem!important}
@@ -133,3 +133,12 @@
   .tstr input[data-tm]{grid-column:3;width:100%!important;box-sizing:border-box}
   .attr input[data-note]{box-sizing:border-box}
 }
+/* Bài giao có ảnh */
+.tkimg{max-width:100%;max-height:320px;border-radius:12px;border:1px solid var(--line,#dfe8d8);cursor:zoom-in;display:block}
+.tkimg.sm{max-height:90px;max-width:120px;display:inline-block;margin-right:6px;vertical-align:middle;object-fit:cover}
+.tkrow{display:flex;gap:8px;flex-wrap:wrap}
+.tkzoom{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out}
+.tkzoom img{max-width:100%;max-height:100%;border-radius:8px}
+.xtimg{position:relative;display:inline-block;margin:0 6px 6px 0}
+.xtimg img{width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line,#dfe8d8)}
+.xtimg button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:#333;color:#fff;font-size:14px;line-height:1;cursor:pointer}
