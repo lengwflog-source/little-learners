@@ -1284,7 +1284,7 @@ async function route(req) {
     }
     if (c === "progress" && m === "PUT") {
       const p = (await DB.progress().get(b, { type: "json" })) || { ex: {}, lv: {}, days: [], ci: {} };
-      if (body.resetEx && p.ex) delete p.ex[String(body.resetEx)];
+      if (body.resetEx && p.ex) for (const id of Array.isArray(body.resetEx) ? body.resetEx.slice(0, 600) : [body.resetEx]) delete p.ex[String(id)];
       await DB.progress().setJSON(b, p);
       return J(200, { ok: true });
     }
